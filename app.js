@@ -194,18 +194,11 @@ function setHeroDialValue(formattedText, animate = true) {
 
   container.setAttribute('aria-label', formattedText);
 
-  if (!shouldAnimate) {
-    lastDialText = formattedText;
-    container.textContent = formattedText;
-    return;
-  }
-
-  // Extract previous digits right-to-left so overlapping place values roll smoothly
   const prevDigits = lastDialText.replace(/\D/g, '');
   const nextDigits = formattedText.replace(/\D/g, '');
   lastDialText = formattedText;
 
-  // Check if we can reuse existing dial DOM (exact same character template)
+  // Reuse existing dial columns when the character template matches
   const existingVisual = container.querySelector('.dial-visual');
   const existingTemplate = existingVisual?.dataset.template || '';
   const nextTemplate = formattedText.replace(/\d/g, '#');
@@ -218,7 +211,7 @@ function setHeroDialValue(formattedText, animate = true) {
       if (ch >= '0' && ch <= '9') {
         const strip = strips[dIdx++];
         if (strip) {
-          strip.classList.remove('is-instant');
+          strip.classList.toggle('is-instant', !shouldAnimate);
           strip.style.transform = `translate3d(0, ${-Number(ch) * 1.1}em, 0)`;
         }
       }
@@ -226,7 +219,7 @@ function setHeroDialValue(formattedText, animate = true) {
     return;
   }
 
-  // Build fresh dial columns initialized to previous right-aligned digits, then roll to target
+  // Build fresh dial columns (always built so the very first swipe rolls seamlessly)
   const visual = document.createElement('span');
   visual.className = 'dial-visual';
   visual.setAttribute('aria-hidden', 'true');
@@ -242,7 +235,7 @@ function setHeroDialValue(formattedText, animate = true) {
       const targetDigit = Number(ch);
       const posFromRight = totalNextDigits - 1 - digitCounter;
       const prevIdx = prevDigits.length - 1 - posFromRight;
-      const startDigit = (prevIdx >= 0) ? Number(prevDigits[prevIdx]) : 0;
+      const startDigit = shouldAnimate ? ((prevIdx >= 0) ? Number(prevDigits[prevIdx]) : 0) : targetDigit;
       digitCounter++;
 
       const col = document.createElement('span');
@@ -261,7 +254,7 @@ function setHeroDialValue(formattedText, animate = true) {
 
       col.appendChild(strip);
       visual.appendChild(col);
-      digitStripsToAnimate.push({ strip, targetDigit });
+      if (shouldAnimate) digitStripsToAnimate.push({ strip, targetDigit });
     } else {
       const sym = document.createElement('span');
       sym.className = 'dial-static';
@@ -273,15 +266,16 @@ function setHeroDialValue(formattedText, animate = true) {
   container.innerHTML = '';
   container.appendChild(visual);
 
-  // Trigger rolling transition on next frame
-  requestAnimationFrame(() => {
+  if (shouldAnimate && digitStripsToAnimate.length) {
     requestAnimationFrame(() => {
-      digitStripsToAnimate.forEach(({ strip, targetDigit }) => {
-        strip.classList.remove('is-instant');
-        strip.style.transform = `translate3d(0, ${-targetDigit * 1.1}em, 0)`;
+      requestAnimationFrame(() => {
+        digitStripsToAnimate.forEach(({ strip, targetDigit }) => {
+          strip.classList.remove('is-instant');
+          strip.style.transform = `translate3d(0, ${-targetDigit * 1.1}em, 0)`;
+        });
       });
     });
-  });
+  }
 }
 
 /* ============================================================================
@@ -1047,7 +1041,6 @@ function evalSplineY(pts, tangents, floatIdx) {
   if (!n) return 0;
   if (n === 1 || floatIdx <= 0) return pts[0].y;
   if (floatIdx >= n - 1) return pts[n - 1].y;
-
   const i = Math.floor(floatIdx);
   const t = floatIdx - i;
   const p0 = pts[i];
@@ -1055,15 +1048,23 @@ function evalSplineY(pts, tangents, floatIdx) {
   const dx = p1.x - p0.x;
   const m0 = tangents[i] || 0;
   const m1 = tangents[i + 1] || 0;
-
   const t2 = t * t;
   const t3 = t2 * t;
-  const h00 = 2 * t3 - 3 * t2 + 1;
-  const h10 = t3 - 2 * t2 + t;
-  const h01 = -2 * t3 + 3 * t2;
-  const h11 = t3 - t2;
+  return (2 * t3 - 3 * t2 + 1) * p0.y
+    + (t3 - 2 * t2 + t) * dx * m0
+    + (-2 * t3 + 3 * t2) * p1.y
+    + (t3 - t2) * dx * m1;
+}
 
-  return h00 * p0.y + h10 * dx * m0 + h01 * p1.y + h11 * dx * m1;
+function getFutureGhostLabels(gran) {
+  const now = new Date();
+  if (gran === 'day') {
+    return [1, 2].map(offset => String(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset).getDate()));
+  }
+  if (gran === 'month') {
+    return [1, 2].map(offset => new Date(now.getFullYear(), now.getMonth() + offset, 1).toLocaleDateString('en-IN', { month: 'short' }));
+  }
+  return [1, 2].map(offset => String(now.getFullYear() + offset));
 }
 
 function renderBalanceTrendChart(data) {
@@ -1123,6 +1124,11 @@ function renderBalanceTrendChart(data) {
     `<text data-axis-idx="${i}" x="${p.x}" y="${axisY + 4}" text-anchor="middle" fill="#94A3B8" font-size="12.5" font-weight="500" style="cursor:pointer">${escapeHtml(p.bucket.shortLabel)}</text>`
   ).join('');
 
+  // Subtle dimmed future ticks to the right of the latest real period (matches reference layout)
+  const futureLabels = getFutureGhostLabels(data.granularity).map((lbl, idx) =>
+    `<text x="${(pts.length + idx) * spacing}" y="${axisY + 4}" text-anchor="middle" fill="#475569" font-size="12.5" font-weight="500" pointer-events="none">${escapeHtml(lbl)}</text>`
+  ).join('');
+
   svg.innerHTML = `
     <defs>
       <linearGradient id="sgCurve" x1="0" y1="0" x2="1" y2="0">
@@ -1130,15 +1136,14 @@ function renderBalanceTrendChart(data) {
         <stop offset="40%" stop-color="#FF9933" stop-opacity="0.95"/>
         <stop offset="100%" stop-color="#FFB347" stop-opacity="1"/>
       </linearGradient>
-      <linearGradient id="edgeFadeGrad" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#FFF" stop-opacity="0.08"/>
-        <stop offset="10%" stop-color="#FFF" stop-opacity="1"/>
-        <stop offset="90%" stop-color="#FFF" stop-opacity="1"/>
-        <stop offset="100%" stop-color="#FFF" stop-opacity="0.08"/>
+      <linearGradient id="leftEdgeFade" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#0E131B" stop-opacity="1"/>
+        <stop offset="100%" stop-color="#0E131B" stop-opacity="0"/>
       </linearGradient>
-      <mask id="edgeFadeMask">
-        <rect x="0" y="0" width="${W}" height="${H}" fill="url(#edgeFadeGrad)"/>
-      </mask>
+      <linearGradient id="rightEdgeFade" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#0E131B" stop-opacity="0"/>
+        <stop offset="100%" stop-color="#0E131B" stop-opacity="1"/>
+      </linearGradient>
       <filter id="saffronDotGlow" x="-40%" y="-40%" width="180%" height="180%">
         <feGaussianBlur stdDeviation="3" result="blur"/>
         <feMerge>
@@ -1158,13 +1163,16 @@ function renderBalanceTrendChart(data) {
       width="${capW}" height="${plotH + 10}" rx="${capW / 2}"
       fill="rgba(148,163,184,0.13)"/>
 
-    <!-- Sliding Curve + X-Axis Labels (edge-faded & clipped inside SVG) -->
-    <g mask="url(#edgeFadeMask)">
-      <g id="chartSlideGroup" transform="translate(${translateX.toFixed(2)}, 0)">
-        <path d="${spline.path}" fill="none" stroke="url(#sgCurve)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-        ${xLabels}
-      </g>
+    <!-- Sliding Curve + X-Axis Labels -->
+    <g id="chartSlideGroup" transform="translate(${translateX.toFixed(2)}, 0)">
+      <path d="${spline.path}" fill="none" stroke="url(#sgCurve)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      ${xLabels}
+      ${futureLabels}
     </g>
+
+    <!-- Soft Edge-Fade Overlays (hardware-safe across all mobile browsers) -->
+    <rect x="0" y="0" width="28" height="${H}" fill="url(#leftEdgeFade)" pointer-events="none"/>
+    <rect x="${W - 28}" y="0" width="28" height="${H}" fill="url(#rightEdgeFade)" pointer-events="none"/>
 
     <!-- Fixed Left AVG Pill -->
     <g id="avgPillGroup">
@@ -1800,314 +1808,619 @@ function openAccountsModal() {
 }
 
 function openBudgetsModal() {
-document.getElementById('budgetsInputsList').innerHTML = CATEGORIES.filter(c => c.type === 'expense').map(cat => <div class="budget-input-row"><div class="budget-input-row__left"><span class="cat-icon-box" style="background:${cat.color}22;color:${cat.color}"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${cat.icon}"/></svg></span><span class="budget-input-row__name">${escapeHtml(cat.label)}</span></div><input type="number" min="0" step="100" data-budget-cat="${escapeHtml(cat.id)}" value="${state.budgets[cat.id] || ''}" placeholder="No cap" class="lc-input lc-input--compact budget-input-row__field"/></div>).join('');
-openModal('budgetsModal');
-}
-​function runSmsImportParse() {
-const lines = document.getElementById('smsImportInput').value.split(/\n+/).map(l => l.trim()).filter(Boolean);
-if (!lines.length) return showToast('Paste at least one bank alert first.', 'error');
-const today = todayLocalYMD(), parsed = [];
-lines.forEach((line, idx) => {
-const sanitized = line.replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, ' ').replace(/\b(?:xx|x{2,}|*{2,}|a/c|acct|card)\s*[-:]?\s*\d{3,6}\b/gi, ' ');
-const m = line.match(/(?:rs.?|inr|₹)\s*([0-9,]+(?:.[0-9]{1,2})?)/i) || sanitized.match(/\b([0-9,]+(?:.[0-9]{1,2})?)\b/);
-const amount = m ? Number(m[1].replace(/,/g, '')) : 0; if (!amount || amount <= 0) return;
-const isInc = /\b(credited|received|salary|refund|cashback|deposit|cr\b|income)\b/i.test(line);
-const title = line.replace(/(?:rs.?|inr|₹)\s*[0-9,]+(?:.[0-9]{1,2})?/ig, ' ').replace(/\b(?:debited|credited|spent|paid|received)\b/ig, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || (isInc ? 'Credit' : 'Spend');
-parsed.push({ uid: s_${idx}_${Date.now()}, selected: true, date: today, title, type: isInc ? 'income' : 'expense', amount, category: isInc ? 'other_income' : 'other', method: /upi|gpay|phonepe|paytm/i.test(line) ? 'UPI' : 'NetBanking' });
-});
-if (!parsed.length) return showToast('No valid amounts detected.', 'error');
-state.stagedSmsEntries = parsed;
-const w = document.getElementById('stagedSmsWrap'), l = document.getElementById('stagedSmsList');
-setVisible(w, true);
-l.innerHTML = parsed.map((it, i) => <label class="sms-staged-row"><div class="sms-staged-row__left"><input type="checkbox" data-stage-idx="${i}" checked class="accent-saffron"/><div class="min-w-0"><div class="sms-staged-row__title">${escapeHtml(it.title)}</div><div class="sms-staged-row__meta">${escapeHtml(it.method)} &bull; ${escapeHtml(it.date)}</div></div></div><span class="sms-staged-row__amt ${it.type === 'income' ? 'text-income' : 'text-expense'}">${it.type === 'income' ? '+' : '-'}${fmtINR(it.amount)}</span></label>).join('');
-l.querySelectorAll('[data-stage-idx]').forEach(cb => cb.addEventListener('change', () => { state.stagedSmsEntries[Number(cb.dataset.stageIdx)].selected = cb.checked; }));
-}
-​function exportScopedCsv() {
-if (!state.computed) return;
-const rowsData = getFilteredLedgerTxs(state.computed); if (!rowsData.length) return showToast('No transactions to export.', 'error');
-const map = Object.fromEntries(state.accounts.map(a => [a.id, formatAccountDisplayName(a)]));
-const cell = v => { let s = String(v ?? ''); if (/^[=+-@\t\r]/.test(s)) s = '${s}; return "${s.replace(/"/g, '""')}"; };
-const csv = [['Date', 'Title', 'Type', 'Amount_INR', 'Category', 'Account', 'To_Account', 'Method', 'Notes'].join(','), ...rowsData.map(t => [t.date, t.title, t.type, t.amount, t.type === 'transfer' ? 'Self-Transfer' : (CATEGORY_MAP[t.category]?.label || t.category), map[resolveAccountId(t)] || '', t.type === 'transfer' ? (map[t.toAccountId] || '') : '', t.method || '', t.notes || ''].map(cell).join(','))].join('\n');
-const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' })); a.download = ledgercloud_${todayLocalYMD()}.csv; document.body.appendChild(a); a.click(); a.remove();
-}
-​function wireEvents() {
-document.getElementById('authLedgerId').addEventListener('input', e => { const r = e.target.value.trim().toLowerCase().replace(/@ledger.com$/, ''); document.getElementById('authEmailPreview').textContent = r ? Will sign in as ${r}@${LEDGER_EMAIL_DOMAIN} : 'e.g. aarav → aarav@ledger.com'; });
-document.getElementById('togglePasswordBtn').addEventListener('click', e => { const i = document.getElementById('authPassword'); i.type = i.type === 'password' ? 'text' : 'password'; e.currentTarget.setAttribute('aria-pressed', String(i.type === 'text')); });
-document.getElementById('authForm').addEventListener('submit', handleAuthSubmit);
-document.getElementById('signOutBtn')?.addEventListener('click', handleSignOut);
-document.getElementById('signOutBtnMobile')?.addEventListener('click', handleSignOut);
-document.getElementById('emptyStartAccBtn').addEventListener('click', openAccountsModal);
-document.getElementById('chartAccountSelect').addEventListener('change', e => { state.selectedAccountId = e.target.value; state.lastScrubIdx = -1; state.pinnedScrubIdx = null; renderAll(); });
-document.querySelectorAll('.granularity-btn').forEach(b => b.addEventListener('click', () => { state.granularity = b.dataset.granularity; state.lastScrubIdx = -1; state.pinnedScrubIdx = null; renderAll(); }));
-​const cb = document.getElementById('balanceChartContainer');
-const idxAt = x => { const m = cb._chartMeta; if (!m?.pts.length) return -1; const rx = ((x - cb.getBoundingClientRect().left) / cb.getBoundingClientRect().width) * m.W; let best = 0, md = Infinity; m.pts.forEach((p, i) => { const d = Math.abs(p.x - rx); if (d < md) { md = d; best = i; } }); return best; };
-cb.addEventListener('pointerdown', e => { const i = idxAt(e.clientX); if (i >= 0) { state.pinnedScrubIdx = i; updateScrubReadout(i); } });
-cb.addEventListener('pointermove', e => { const i = idxAt(e.clientX); if (i >= 0 && (e.buttons > 0 || e.pointerType === 'mouse')) { if (e.buttons > 0) state.pinnedScrubIdx = i; updateScrubReadout(i); } });
-if (typeof ResizeObserver !== 'undefined') { let raf; const ro = new ResizeObserver(() => { if (!state.computed) return; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderBalanceTrendChart(state.computed); renderInOutBarChart(state.computed); }); }); ro.observe(cb); ro.observe(document.getElementById('inOutChartContainer')); }
-​const toggleSms = f => { const d = document.getElementById('smsImportDrawer'), o = typeof f === 'boolean' ? f : !d.classList.contains('open'); d.classList.toggle('open', o); d.setAttribute('aria-hidden', String(!o)); if (o) syncMasterScopeControls(); };
-document.getElementById('toggleSmsImportBtn').addEventListener('click', () => toggleSms());
-document.getElementById('closeSmsImportBtn').addEventListener('click', () => toggleSms(false));
-document.getElementById('runSmsImportBtn').addEventListener('click', runSmsImportParse);
-document.getElementById('discardStagedBtn').addEventListener('click', () => { state.stagedSmsEntries = []; setVisible(document.getElementById('stagedSmsWrap'), false); });
-document.getElementById('commitStagedBtn').addEventListener('click', async () => {
-if (!state.accounts.length) return openAccountsModal();
-const picked = state.stagedSmsEntries.filter(i => i.selected && i.amount > 0);
-if (!picked.length) return showToast('Select at least one entry.', 'error');
-const targetAcc = document.getElementById('smsImportAccountSelect').value || getInheritedAccountId();
-await saveTransactionsBatch(picked.map((it, i) => ({ ...it, id: tx_${Date.now()}_${i}, accountId: targetAcc, notes: 'Imported via SMS' })));
-state.stagedSmsEntries = []; setVisible(document.getElementById('stagedSmsWrap'), false); document.getElementById('smsImportInput').value = ''; toggleSms(false);
-showToast(Imported ${picked.length} entries.);
-});
-​document.getElementById('openAddTxBtn').addEventListener('click', () => openTxModal());
-document.getElementById('openAccountsModalBtn').addEventListener('click', openAccountsModal);
-document.getElementById('openBudgetsModalBtn').addEventListener('click', openBudgetsModal);
-document.getElementById('exportCsvBtn').addEventListener('click', exportScopedCsv);
-const clr = () => { state.selectedCategoryFilter = null; renderAll(); };
-document.getElementById('clearCategoryFilterBtn').addEventListener('click', clr);
-document.getElementById('donutClearFilterBtn').addEventListener('click', clr);
-document.querySelectorAll('.ledger-type-btn').forEach(b => b.addEventListener('click', () => { state.ledgerTypeFilter = b.dataset.ledgerType; renderAll(); }));
-document.getElementById('ledgerSearchInput').addEventListener('input', e => { state.ledgerSearch = e.target.value; if (state.computed) renderLedger(state.computed); });
-document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
-['confirmPasswordModal', 'bankDetailsModal', 'txModal', 'accountsModal', 'budgetsModal', 'confirmDeleteTxModal'].forEach(id => document.getElementById(id).addEventListener('click', e => { if (e.target.id === id) closeModal(id); }));
-​document.getElementById('confirmPasswordForm').addEventListener('submit', async e => {
-e.preventDefault();
-const pwd = document.getElementById('confirmPasswordInput').value, err = document.getElementById('confirmPasswordError'), btn = document.getElementById('confirmPasswordSubmitBtn');
-if (!pwd) { err.textContent = 'Enter your password.'; setVisible(err, true); return; }
-btn.disabled = true; btn.textContent = 'Verifying…';
-try { await reauthenticateWithCredential(state.user, EmailAuthProvider.credential(state.user.email, pwd)); const cb2 = state.pendingPasswordCallback; closeModal('confirmPasswordModal'); if (cb2) cb2(); }
-catch (_) { err.textContent = 'Incorrect password. Please try again.'; setVisible(err, true); }
-finally { btn.disabled = false; btn.textContent = 'Verify'; }
-});
-document.getElementById('bankDetailsEditBtn').addEventListener('click', () => { const a = state.accounts.find(x => x.id === state.viewingBankAccId); closeModal('bankDetailsModal'); if (a) populateAccountEditForm(a, true); });
-document.getElementById('unlockEditBankDetailsBtn').addEventListener('click', () => { const a = state.accounts.find(x => x.id === document.getElementById('accEditId').value); if (a) requestPasswordConfirmation(Enter password to edit details for ${a.name}., () => { state.unlockedEditAccId = a.id; syncBankDetailsEditLockUI(a); }); });
-​document.querySelectorAll('.tx-type-tab').forEach(b => b.addEventListener('click', () => setTxModalType(b.dataset.txType)));
-document.getElementById('txForm').addEventListener('submit', async e => {
-e.preventDefault();
-const amount = Number(document.getElementById('txAmount').value), date = document.getElementById('txDate').value, title = document.getElementById('txTitle').value.trim(), accountId = document.getElementById('txAccount').value, toAccountId = document.getElementById('txToAccount').value;
-if (!amount || amount <= 0 || !date || !title) return showToast('Fill amount, date, and description.', 'error');
-if (date > todayLocalYMD()) return showToast('Date cannot be in the future.', 'error');
-if (state.txModalType === 'transfer' && (state.accounts.length < 2 || accountId === toAccountId)) return showToast('Choose two different accounts.', 'error');
-const editId = document.getElementById('txEditId').value;
-await saveTransaction({ id: editId || tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}, date, title, type: state.txModalType, amount, category: state.txModalCategory, accountId, toAccountId: state.txModalType === 'transfer' ? toAccountId : null, method: document.getElementById('txMethod').value, notes: document.getElementById('txNotes').value.trim() });
-closeModal('txModal'); showToast(editId ? 'Entry updated.' : 'Entry logged.');
-});
-document.getElementById('confirmDeleteTxBtn').addEventListener('click', async () => { if (!state.pendingDeleteTxId) return; await deleteTransaction(state.pendingDeleteTxId); state.pendingDeleteTxId = null; closeModal('confirmDeleteTxModal'); showToast('Transaction deleted.'); });
-​document.querySelectorAll('.bal-mode-btn').forEach(b => b.addEventListener('click', () => setAccBalanceMode(b.dataset.balMode)));
-document.getElementById('accBalanceInput').addEventListener('input', updateAccountBalanceFormulaPreview);
-document.getElementById('resetAccFormBtn').addEventListener('click', resetAccountForm);
-document.getElementById('accountForm').addEventListener('submit', async e => {
-e.preventDefault();
-const name = document.getElementById('accName').value.trim(), type = document.getElementById('accType').value, entered = Number(document.getElementById('accBalanceInput').value);
-if (!name || isNaN(entered)) return showToast('Enter a valid name and balance.', 'error');
-const editId = document.getElementById('accEditId').value, existing = editId ? state.accounts.find(a => a.id === editId) : null;
-const st = editId ? computeAccountLiveStats(editId) : { net: 0 };
-const canSave = !editId || state.unlockedEditAccId === editId;
-await saveAccount({ id: editId || acc_${Date.now()}, name, type, openingBalance: state.accBalanceMode === 'current' ? entered - st.net : entered, createdAt: existing?.createdAt || Date.now(), accountNumber: canSave ? document.getElementById('accNumber').value.trim() : (existing?.accountNumber || ''), ifscCode: canSave ? document.getElementById('accIfsc').value.trim().toUpperCase() : (existing?.ifscCode || ''), branch: canSave ? document.getElementById('accBranch').value.trim() : (existing?.branch || '') });
-resetAccountForm(); renderAccountsManagerList(); showToast(editId ? 'Account updated.' : Added "${name}".);
-});
-document.getElementById('cancelDeleteAccBtn').addEventListener('click', () => { state.pendingDeleteAccId = null; setVisible(document.getElementById('deleteAccountGuard'), false); });
-document.getElementById('confirmDeleteAccBtn').addEventListener('click', async () => {
-const id = state.pendingDeleteAccId, target = document.getElementById('reassignTargetSelect').value || null;
-if (!id) return;
-await deleteAccountWithReassign(id, target);
-if (document.getElementById('accEditId').value === id) resetAccountForm();
-state.pendingDeleteAccId = null; setVisible(document.getElementById('deleteAccountGuard'), false); renderAccountsManagerList(); showToast('Account removed.');
-});
-document.getElementById('budgetsForm').addEventListener('submit', async e => {
-e.preventDefault();
-const next = {}; document.querySelectorAll('[data-budget-cat]').forEach(i => { const v = Number(i.value); if (v > 0) next[i.dataset.budgetCat] = v; });
-await saveBudgetsMap(next); closeModal('budgetsModal'); showToast('Monthly budget caps saved.');
-});
-}
-​window.addEventListener('load', () => { wireEvents(); initFirebaseApp(); });
-
-function openUnlockedBankDetailsModal(accId) {
-  const acc = state.accounts.find(a => a.id === accId); if (!acc) return;
-  state.viewingBankAccId = acc.id;
-  document.getElementById('bankDetailsModalTitle').textContent = `${acc.name} — Bank Details`;
-  const rows = [
-    { label: 'Account Number', value: acc.accountNumber || '', mono: true },
-    { label: 'IFSC Code', value: acc.ifscCode || '', mono: true },
-    { label: 'Branch', value: acc.branch || '', mono: false },
-  ];
-  const body = document.getElementById('bankDetailsBody');
-  const filledRows = rows.filter(r => r.value);
-  const copyAllBtn = filledRows.length > 1
-    ? `<button type="button" id="copyAllBankBtn" class="btn btn--saffron-soft btn--sm" style="width:100%">Copy All Details</button>`
-    : '';
-  body.innerHTML = rows.map((r, i) => `<div class="detail-row"><div class="min-w-0"><div class="detail-row__label">${escapeHtml(r.label)}</div><div class="detail-row__value ${r.value ? '' : 'is-empty'} ${r.mono ? 'is-mono' : ''}">${r.value ? escapeHtml(r.value) : 'Not added'}</div></div>${r.value ? `<button type="button" data-copy-idx="${i}" class="btn btn--surface btn--sm shrink-0">Copy</button>` : ''}</div>`).join('') + copyAllBtn;
-  body.querySelectorAll('[data-copy-idx]').forEach(b => b.addEventListener('click', () => { const r = rows[Number(b.dataset.copyIdx)]; if (r?.value) copyTextToClipboard(r.value, r.label); }));
-  document.getElementById('copyAllBankBtn')?.addEventListener('click', () => {
-    const summary = [`Account Name: ${acc.name}`, ...filledRows.map(r => `${r.label}: ${r.value}`)].join('\n');
-    copyTextToClipboard(summary, 'All bank details');
-  });
-  openModal('bankDetailsModal');
+  document.getElementById('budgetsInputsList').innerHTML = CATEGORIES
+    .filter(c => c.type === 'expense')
+    .map(cat => `<div class="budget-input-row"><div class="budget-input-row__left"><span class="cat-icon-box" style="background:${cat.color}22;color:${cat.color}"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${cat.icon}"/></svg></span><span class="budget-input-row__name">${escapeHtml(cat.label)}</span></div><input type="number" min="0" step="100" data-budget-cat="${escapeHtml(cat.id)}" value="${state.budgets[cat.id] || ''}" placeholder="No cap" class="lc-input lc-input--compact budget-input-row__field"/></div>`)
+    .join('');
+  openModal('budgetsModal');
 }
 
+/* ============================================================================
+   10. SMART SMS IMPORT (Indian Dates + Category Guess) & CSV EXPORT
+   ============================================================================ */
+function extractLocalDateFromSms(line, fallbackYMD) {
+  const iso = line.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (iso) return iso[0] > fallbackYMD ? fallbackYMD : iso[0];
 
-function renderBalanceTrendChart(data) {
-  const container = document.getElementById('balanceChartContainer');
-  const svg = document.getElementById('balanceChartSvg');
-  const buckets = data.buckets;
-
-  const W = Math.max(300, Math.round(container.clientWidth || 560));
-  const H = Math.max(210, Math.round(container.clientHeight || 236));
-  const pad = { top: 20, bottom: 48 };
-  const plotH = H - pad.top - pad.bottom;
-  const centerX = W / 2;
-  const spacing = Math.max(64, Math.min(92, W / 4.2));
-  const axisY = H - 16;
-  const capW = W < 400 ? 36 : 44;
-
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-
-  const vals = buckets.map(b => b.closingBalance);
-  const avgVal = vals.reduce((s, v) => s + v, 0) / (vals.length || 1);
-  let minV = Math.min(...vals, avgVal);
-  let maxV = Math.max(...vals, avgVal);
-  if (minV === maxV) {
-    const sp = Math.max(1000, Math.abs(minV) * 0.2);
-    minV -= sp; maxV += sp;
-  } else {
-    const sp = maxV - minV;
-    minV -= sp * 0.22; maxV += sp * 0.18;
-  }
-
-  const yFor = v => pad.top + plotH - ((v - minV) / (maxV - minV)) * plotH;
-  const avgY = Math.max(pad.top + 14, Math.min(pad.top + plotH - 14, yFor(avgVal)));
-  const avgText = `AVG.${fmtAvgBadgeINR(avgVal)}`;
-  const avgPillW = Math.max(76, avgText.length * 7.2 + 20);
-
-  const pts = buckets.map((b, i) => ({ x: i * spacing, y: yFor(b.closingBalance), bucket: b }));
-  const activeIdx = (state.pinnedScrubIdx !== null && state.pinnedScrubIdx < pts.length)
-    ? state.pinnedScrubIdx
-    : pts.length - 1;
-
-  const translateX = centerX - pts[activeIdx].x;
-  const ap = pts[activeIdx];
-  const pText = ap.bucket.shortLabel;
-  const pW = Math.max(54, pText.length * 8 + 22);
-
-  const xLabels = pts.map((p, i) =>
-    `<text data-axis-idx="${i}" x="${p.x}" y="${axisY + 4}" text-anchor="middle" fill="#94A3B8" font-size="12" font-weight="500">${escapeHtml(p.bucket.shortLabel)}</text>`
-  ).join('');
-
-  svg.innerHTML = `
-    <defs>
-      <linearGradient id="sg" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#FF9933" stop-opacity="0.3"/>
-        <stop offset="100%" stop-color="#FFB347" stop-opacity="1"/>
-      </linearGradient>
-    </defs>
-    <!-- Faint dashed average baseline -->
-    <line x1="${avgPillW + 8}" y1="${avgY}" x2="${W - 4}" y2="${avgY}" stroke="rgba(148,163,184,0.2)" stroke-width="1.2" stroke-dasharray="4 6"/>
-    <!-- Fixed Center Vertical Highlight Capsule -->
-    <rect id="scrubPillBg" x="${centerX - capW / 2}" y="${pad.top - 6}" width="${capW}" height="${plotH + 12}" rx="${capW / 2}" fill="rgba(148,163,184,0.12)"/>
-    <!-- Sliding Track (curve + X-axis labels slide underneath the center capsule) -->
-    <g id="chartSlideGroup" transform="translate(${translateX}, 0)">
-      <path d="${buildMonotoneCurvePath(pts)}" fill="none" stroke="url(#sg)" stroke-width="3.4" stroke-linecap="round"/>
-      ${xLabels}
-    </g>
-    <!-- Fixed Left AVG Pill -->
-    <g id="avgPillGroup">
-      <rect x="4" y="${avgY - 12}" width="${avgPillW}" height="24" rx="12" fill="#8E94A0"/>
-      <text x="${4 + avgPillW / 2}" y="${avgY + 3.8}" text-anchor="middle" fill="#070A0F" font-size="11" font-weight="700">${escapeHtml(avgText)}</text>
-    </g>
-    <!-- Fixed Center Glowing Active Node -->
-    <circle id="scrubDotGlow" cx="${centerX}" cy="${ap.y}" r="12" fill="rgba(255,153,51,0.22)"/>
-    <circle id="scrubDot" cx="${centerX}" cy="${ap.y}" r="7" fill="#FF9933" stroke="#0E131B" stroke-width="3"/>
-    <!-- Fixed Center Active X-Axis Pill -->
-    <g id="activeAxisPillGroup" transform="translate(${centerX}, ${axisY})">
-      <rect id="activeAxisPillRect" x="${-pW / 2}" y="-13" width="${pW}" height="26" rx="13" fill="#FF9933"/>
-      <text id="activeAxisPillText" x="0" y="4.2" text-anchor="middle" fill="#070A0F" font-size="12" font-weight="700">${escapeHtml(pText)}</text>
-    </g>
-  `;
-
-  container._chartMeta = { pts, W, H, centerX, spacing, axisY, currentTx: translateX, minTx: centerX - pts[pts.length - 1].x, maxTx: centerX };
-  updateScrubReadout(activeIdx, true);
-}
-
-function applyChartSlidePosition(tx, snap = false) {
-  const c = document.getElementById('balanceChartContainer'), m = c?._chartMeta;
-  if (!m) return;
-  const clampedTx = Math.max(m.minTx, Math.min(m.maxTx, tx));
-  m.currentTx = clampedTx;
-
-  const slideGroup = document.getElementById('chartSlideGroup');
-  if (slideGroup) {
-    slideGroup.style.transition = snap ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
-    slideGroup.setAttribute('transform', `translate(${clampedTx}, 0)`);
-  }
-
-  // Determine active bucket closest to centerX
-  const floatIdx = (m.centerX - clampedTx) / m.spacing;
-  const idx = Math.max(0, Math.min(m.pts.length - 1, Math.round(floatIdx)));
-  const p = m.pts[idx];
-
-  // Interpolate dot Y smoothly along the curve
-  const i0 = Math.max(0, Math.min(m.pts.length - 1, Math.floor(floatIdx)));
-  const i1 = Math.max(0, Math.min(m.pts.length - 1, Math.ceil(floatIdx)));
-  const frac = floatIdx - i0;
-  const interpY = m.pts[i0].y + (m.pts[i1].y - m.pts[i0].y) * (i1 === i0 ? 0 : frac);
-
-  document.getElementById('scrubDot')?.setAttribute('cy', interpY);
-  document.getElementById('scrubDotGlow')?.setAttribute('cy', interpY);
-
-  // Fade out X-axis labels underneath the center active pill
-  const pillHalfW = Math.max(54, p.bucket.shortLabel.length * 8 + 22) / 2 + 12;
-  document.getElementById('balanceChartSvg')?.querySelectorAll('text[data-axis-idx]').forEach(el => {
-    const screenX = Number(el.getAttribute('x')) + clampedTx;
-    el.style.opacity = Math.abs(screenX - m.centerX) < pillHalfW ? '0' : '1';
-  });
-
-  if (state.lastScrubIdx !== idx || snap) {
-    state.lastScrubIdx = idx;
-    const lb = p.bucket.shortLabel, w = Math.max(54, lb.length * 8 + 22);
-    const ag = document.getElementById('activeAxisPillGroup'), ar = document.getElementById('activeAxisPillRect'), at = document.getElementById('activeAxisPillText');
-    if (ag && ar && at) {
-      ag.setAttribute('transform', `translate(${m.centerX}, ${m.axisY})`);
-      ar.setAttribute('x', -w / 2); ar.setAttribute('width', w); at.textContent = lb;
+  const dmy = line.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\b/);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const mon = Number(dmy[2]);
+    let yr = Number(dmy[3]);
+    if (yr < 100) yr += 2000;
+    if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+      const ymd = `${yr}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return ymd > fallbackYMD ? fallbackYMD : ymd;
     }
-    const isLast = idx === m.pts.length - 1;
-    const dv = isLast && state.computed ? state.computed.currentBalance : p.bucket.closingBalance;
-    document.getElementById('scrubValue').textContent = fmtINR(dv);
-    document.getElementById('scrubLabel').textContent = `${p.bucket.label} • ${isLast ? 'Closing' : 'Net'} (${p.bucket.periodNet >= 0 ? '+' : ''}${fmtINR(p.bucket.periodNet, true)})`;
   }
+  return fallbackYMD;
 }
 
-function updateScrubReadout(idx, force = false) {
-  const c = document.getElementById('balanceChartContainer'), m = c?._chartMeta;
-  if (!m || !m.pts[idx] || (!force && state.lastScrubIdx === idx)) return;
-  applyChartSlidePosition(m.centerX - m.pts[idx].x, true);
+function guessCategoryFromText(text, isIncome) {
+  const t = text.toLowerCase();
+  if (isIncome) {
+    if (/salary|payroll|stipend/.test(t)) return 'salary';
+    if (/freelance|client|invoice|upwork/.test(t)) return 'freelance';
+    if (/dividend|interest|mutual|nifty/.test(t)) return 'investments';
+    if (/refund|cashback|reward/.test(t)) return 'cashback';
+    return 'other_income';
+  }
+  if (/swiggy|zomato|cafe|coffee|starbucks|restaurant|pizza|burger|dinner|lunch|chai/.test(t)) return 'dining';
+  if (/blinkit|zepto|bigbasket|dmart|grocery|milk|supermarket|instamart/.test(t)) return 'groceries';
+  if (/rent|maintenance|housing|broker/.test(t)) return 'housing';
+  if (/electricity|bescom|adani|tata power|water|wifi|jiofiber|airtel|broadband|gas|recharge/.test(t)) return 'utilities';
+  if (/uber|ola|rapido|metro|auto|irctc|train|bus|cab/.test(t)) return 'transport';
+  if (/petrol|diesel|hpcl|iocl|bpcl|shell|fuel|fastag/.test(t)) return 'fuel';
+  if (/amazon|flipkart|myntra|ajio|nykaa|zara|mall|shopping/.test(t)) return 'shopping';
+  if (/apollo|pharmacy|medplus|1mg|doctor|hospital|clinic|lab/.test(t)) return 'health';
+  if (/netflix|spotify|youtube|prime|hotstar|icloud|apple|chatgpt|subscription/.test(t)) return 'subscriptions';
+  if (/bookmyshow|pvr|inox|movie|concert|game/.test(t)) return 'entertainment';
+  if (/indigo|air india|makemytrip|hotel|flight|airbnb/.test(t)) return 'travel';
+  if (/emi|loan|bajaj|cred/.test(t)) return 'emi';
+  if (/insurance|lic|policy/.test(t)) return 'insurance';
+  return 'other';
 }
-// ... existing code ...
-      const cb = document.getElementById('balanceChartContainer');
-      let isDragging = false, dragStartX = 0, dragStartTx = 0;
 
-      cb.addEventListener('pointerdown', e => {
-        const m = cb._chartMeta; if (!m?.pts.length) return;
-        isDragging = true; dragStartX = e.clientX; dragStartTx = m.currentTx;
-        cb.setPointerCapture?.(e.pointerId);
+function runSmsImportParse() {
+  const lines = document.getElementById('smsImportInput').value.split(/\n+/).map(l => l.trim()).filter(Boolean);
+  if (!lines.length) return showToast('Paste at least one bank alert first.', 'error');
+
+  const today = todayLocalYMD();
+  const parsed = [];
+
+  lines.forEach((line, idx) => {
+    const sanitized = line
+      .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
+      .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/g, ' ')
+      .replace(/\b(?:xx|x{2,}|\*{2,}|a\/c|acct|card)\s*[-:]?\s*\d{3,6}\b/gi, ' ');
+
+    const m = line.match(/(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i)
+      || sanitized.match(/\b([0-9,]+(?:\.[0-9]{1,2})?)\b/);
+    const amount = m ? Number(m[1].replace(/,/g, '')) : 0;
+    if (!amount || amount <= 0) return;
+
+    const isInc = /\b(credited|received|salary|refund|cashback|deposit|cr\b|income)\b/i.test(line);
+    const date = extractLocalDateFromSms(line, today);
+    const method = /upi|gpay|phonepe|paytm|bhim/i.test(line) ? 'UPI'
+      : /credit card|cc\b/i.test(line) ? 'Credit Card'
+      : /debit card|dc\b/i.test(line) ? 'Debit Card'
+      : /neft|imps|rtgs/i.test(line) ? 'NetBanking'
+      : /cash/i.test(line) ? 'Cash'
+      : 'UPI';
+
+    const title = line
+      .replace(/(?:rs\.?|inr|₹)\s*[0-9,]+(?:\.[0-9]{1,2})?/ig, ' ')
+      .replace(/\b(?:xx|x{2,}|\*{2,}|a\/c|acct|card)\s*[-:]?\s*\d{3,6}\b/ig, ' ')
+      .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
+      .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/g, ' ')
+      .replace(/\b(?:debited|credited|spent|paid|received|via|from|to|on|at|a\/c|upi|neft|imps)\b/ig, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60) || (isInc ? 'Detected Credit' : 'Detected Spend');
+
+    parsed.push({
+      uid: `s_${idx}_${Date.now()}`,
+      selected: true,
+      date,
+      title,
+      type: isInc ? 'income' : 'expense',
+      amount,
+      category: guessCategoryFromText(line, isInc),
+      method,
+    });
+  });
+
+  if (!parsed.length) return showToast('No valid amounts detected.', 'error');
+  state.stagedSmsEntries = parsed;
+
+  const w = document.getElementById('stagedSmsWrap');
+  const l = document.getElementById('stagedSmsList');
+  setVisible(w, true);
+  l.innerHTML = parsed.map((it, i) => `
+    <label class="sms-staged-row">
+      <div class="sms-staged-row__left">
+        <input type="checkbox" data-stage-idx="${i}" checked class="accent-saffron"/>
+        <div class="min-w-0">
+          <div class="sms-staged-row__title">${escapeHtml(it.title)}</div>
+          <div class="sms-staged-row__meta">${escapeHtml(CATEGORY_MAP[it.category]?.label || it.category)} &bull; ${escapeHtml(it.method)} &bull; ${escapeHtml(it.date)}</div>
+        </div>
+      </div>
+      <span class="sms-staged-row__amt ${it.type === 'income' ? 'text-income' : 'text-expense'}">${it.type === 'income' ? '+' : '-'}${fmtINR(it.amount)}</span>
+    </label>
+  `).join('');
+
+  l.querySelectorAll('[data-stage-idx]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      state.stagedSmsEntries[Number(cb.dataset.stageIdx)].selected = cb.checked;
+    });
+  });
+}
+
+function exportScopedCsv() {
+  if (!state.computed) return;
+  const rowsData = getFilteredLedgerTxs(state.computed);
+  if (!rowsData.length) return showToast('No transactions to export.', 'error');
+
+  const map = Object.fromEntries(state.accounts.map(a => [a.id, formatAccountDisplayName(a)]));
+  const cell = v => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+
+  const csv = [
+    ['Date', 'Title', 'Type', 'Amount_INR', 'Category', 'Account', 'To_Account', 'Method', 'Notes'].join(','),
+    ...rowsData.map(t => [
+      t.date,
+      t.title,
+      t.type,
+      t.amount,
+      t.type === 'transfer' ? 'Self-Transfer' : (CATEGORY_MAP[t.category]?.label || t.category),
+      map[resolveAccountId(t)] || '',
+      t.type === 'transfer' ? (map[t.toAccountId] || '') : '',
+      t.method || '',
+      t.notes || '',
+    ].map(cell).join(',')),
+  ].join('\n');
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+  a.download = `ledgercloud_${state.ledgerId || 'export'}_${todayLocalYMD()}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast(`Exported ${rowsData.length} row${rowsData.length === 1 ? '' : 's'} to CSV.`);
+}
+
+/* ============================================================================
+   11. EVENT WIRING (Swipe Scrubber, Momentum Snap, Keyboard & Modals)
+   ============================================================================ */
+function wireEvents() {
+  // Login Screen
+  document.getElementById('authLedgerId').addEventListener('input', e => {
+    const r = e.target.value.trim().toLowerCase().replace(/@ledger\.com$/, '');
+    document.getElementById('authEmailPreview').textContent = r
+      ? `Will sign in as ${r}@${LEDGER_EMAIL_DOMAIN}`
+      : 'e.g. aarav → aarav@ledger.com';
+  });
+
+  document.getElementById('togglePasswordBtn').addEventListener('click', e => {
+    const i = document.getElementById('authPassword');
+    i.type = i.type === 'password' ? 'text' : 'password';
+    e.currentTarget.setAttribute('aria-pressed', String(i.type === 'text'));
+  });
+
+  document.getElementById('authForm').addEventListener('submit', handleAuthSubmit);
+  document.getElementById('signOutBtn')?.addEventListener('click', handleSignOut);
+  document.getElementById('signOutBtnMobile')?.addEventListener('click', handleSignOut);
+  document.getElementById('emptyStartAccBtn').addEventListener('click', openAccountsModal);
+
+  // Scope & Granularity
+  document.getElementById('chartAccountSelect').addEventListener('change', e => {
+    state.selectedAccountId = e.target.value;
+    state.lastScrubIdx = -1;
+    state.pinnedScrubIdx = null;
+    renderAll();
+  });
+
+  document.querySelectorAll('.granularity-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      state.granularity = b.dataset.granularity;
+      state.lastScrubIdx = -1;
+      state.pinnedScrubIdx = null;
+      renderAll();
+    });
+  });
+
+  // 60fps Center-Locked Swipe Scrubber (Pointer Drag + Tap-to-Center + Momentum Snap + Wheel + Keys)
+  const cb = document.getElementById('balanceChartContainer');
+  let activePointerId = null;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragStartTx = 0;
+  let hasMovedHoriz = false;
+  let lastMoveX = 0;
+  let lastMoveTime = 0;
+  let velocityX = 0;
+
+  cb.addEventListener('pointerdown', e => {
+    const m = cb._chartMeta;
+    if (!m?.pts.length) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    // Cancel any running snap animation immediately when grabbed
+    if (state.snapAnimId) {
+      cancelAnimationFrame(state.snapAnimId);
+      state.snapAnimId = null;
+    }
+
+    activePointerId = e.pointerId;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragStartTx = m.currentTx;
+    lastMoveX = e.clientX;
+    lastMoveTime = performance.now();
+    velocityX = 0;
+    hasMovedHoriz = false;
+
+    if (e.pointerType === 'mouse') {
+      cb.classList.add('is-dragging');
+      try { cb.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+  });
+
+  cb.addEventListener('pointermove', e => {
+    if (activePointerId !== e.pointerId) return;
+    const m = cb._chartMeta;
+    if (!m?.pts.length) return;
+
+    const dxPx = e.clientX - dragStartX;
+    const dyPx = e.clientY - dragStartY;
+
+    if (!hasMovedHoriz) {
+      if (Math.abs(dxPx) < 5 && Math.abs(dyPx) < 5) return;
+      // If user is clearly scrolling vertically on touch, release drag so page scrolls smoothly
+      if (e.pointerType !== 'mouse' && Math.abs(dyPx) > Math.abs(dxPx) * 1.2) {
+        activePointerId = null;
+        return;
+      }
+      hasMovedHoriz = true;
+      cb.classList.add('is-dragging');
+      try { cb.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+
+    const now = performance.now();
+    const dt = Math.max(1, now - lastMoveTime);
+    const scale = m.W / Math.max(1, cb.getBoundingClientRect().width);
+    velocityX = ((e.clientX - lastMoveX) * scale) / dt;
+    lastMoveX = e.clientX;
+    lastMoveTime = now;
+
+    // Apply soft rubber-band resistance past first/last bucket
+    let rawTx = dragStartTx + dxPx * scale;
+    if (rawTx > m.maxTx) rawTx = m.maxTx + (rawTx - m.maxTx) * 0.25;
+    else if (rawTx < m.minTx) rawTx = m.minTx + (rawTx - m.minTx) * 0.25;
+
+    applyChartSlideFrame(rawTx, false, true);
+  });
+
+  const finishDrag = (e) => {
+    if (activePointerId !== e.pointerId) return;
+    const wasDrag = hasMovedHoriz;
+    activePointerId = null;
+    hasMovedHoriz = false;
+    cb.classList.remove('is-dragging');
+    try { cb.releasePointerCapture(e.pointerId); } catch (_) {}
+
+    const m = cb._chartMeta;
+    if (!m?.pts.length) return;
+
+    if (!wasDrag) {
+      // Quick tap: jump directly to whichever bucket was tapped
+      const rect = cb.getBoundingClientRect();
+      const tapSvgX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * m.W;
+      const tappedIdx = Math.round((tapSvgX - m.currentTx) / m.spacing);
+      animateChartToIndex(tappedIdx, 260);
+      return;
+    }
+
+    // Flick momentum + auto-snap to nearest bucket
+    const projectedTx = Math.max(m.minTx, Math.min(m.maxTx, m.currentTx + velocityX * 95));
+    const snapIdx = Math.max(0, Math.min(m.pts.length - 1, Math.round((m.centerX - projectedTx) / m.spacing)));
+    animateChartToIndex(snapIdx, 240);
+  };
+
+  cb.addEventListener('pointerup', finishDrag);
+  cb.addEventListener('pointercancel', finishDrag);
+
+  // Desktop keyboard arrows
+  cb.addEventListener('keydown', e => {
+    const m = cb._chartMeta;
+    if (!m?.pts.length) return;
+    const cur = state.pinnedScrubIdx ?? (m.pts.length - 1);
+    if (e.key === 'ArrowLeft' && cur > 0) {
+      e.preventDefault();
+      animateChartToIndex(cur - 1, 220);
+    } else if (e.key === 'ArrowRight' && cur < m.pts.length - 1) {
+      e.preventDefault();
+      animateChartToIndex(cur + 1, 220);
+    }
+  });
+
+  // Trackpad horizontal scroll support on desktop
+  let wheelTimer = null;
+  cb.addEventListener('wheel', e => {
+    const m = cb._chartMeta;
+    if (!m?.pts.length || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    if (state.snapAnimId) { cancelAnimationFrame(state.snapAnimId); state.snapAnimId = null; }
+    const nextTx = Math.max(m.minTx, Math.min(m.maxTx, m.currentTx - e.deltaX * 0.7));
+    applyChartSlideFrame(nextTx, false, true);
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(() => {
+      const snapIdx = Math.round((m.centerX - m.currentTx) / m.spacing);
+      animateChartToIndex(snapIdx, 200);
+    }, 110);
+  }, { passive: false });
+
+  // Responsive SVG ResizeObserver
+  if (typeof ResizeObserver !== 'undefined') {
+    let raf;
+    const ro = new ResizeObserver(() => {
+      if (!state.computed) return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        renderBalanceTrendChart(state.computed);
+        renderInOutBarChart(state.computed);
       });
-      cb.addEventListener('pointermove', e => {
-        if (!isDragging) return;
-        const m = cb._chartMeta; if (!m) return;
-        const scale = m.W / Math.max(1, cb.getBoundingClientRect().width);
-        applyChartSlidePosition(dragStartTx + (e.clientX - dragStartX) * scale, false);
+    });
+    ro.observe(cb);
+    ro.observe(document.getElementById('inOutChartContainer'));
+  }
+
+  // Smart SMS Import Drawer
+  const toggleSms = f => {
+    const d = document.getElementById('smsImportDrawer');
+    const o = typeof f === 'boolean' ? f : !d.classList.contains('open');
+    d.classList.toggle('open', o);
+    d.setAttribute('aria-hidden', String(!o));
+    document.getElementById('toggleSmsImportBtn')?.setAttribute('aria-expanded', String(o));
+    if (o) syncMasterScopeControls();
+  };
+  document.getElementById('toggleSmsImportBtn').addEventListener('click', () => toggleSms());
+  document.getElementById('closeSmsImportBtn').addEventListener('click', () => toggleSms(false));
+  document.getElementById('runSmsImportBtn').addEventListener('click', runSmsImportParse);
+  document.getElementById('discardStagedBtn').addEventListener('click', () => {
+    state.stagedSmsEntries = [];
+    setVisible(document.getElementById('stagedSmsWrap'), false);
+  });
+  document.getElementById('commitStagedBtn').addEventListener('click', async () => {
+    if (!state.accounts.length) return openAccountsModal();
+    const picked = state.stagedSmsEntries.filter(i => i.selected && i.amount > 0);
+    if (!picked.length) return showToast('Select at least one entry.', 'error');
+    const targetAcc = document.getElementById('smsImportAccountSelect').value || getInheritedAccountId();
+    try {
+      await saveTransactionsBatch(picked.map((it, i) => ({
+        ...it,
+        id: `tx_${Date.now()}_${i}`,
+        accountId: targetAcc,
+        notes: 'Imported via SMS',
+      })));
+      state.stagedSmsEntries = [];
+      setVisible(document.getElementById('stagedSmsWrap'), false);
+      document.getElementById('smsImportInput').value = '';
+      toggleSms(false);
+      showToast(`Imported ${picked.length} entr${picked.length === 1 ? 'y' : 'ies'}.`);
+    } catch (err) {
+      showToast(`Import failed: ${err?.message || 'Try again.'}`, 'error');
+    }
+  });
+
+  // Dashboard Buttons & Ledger Filters
+  document.getElementById('openAddTxBtn').addEventListener('click', () => openTxModal());
+  document.getElementById('openAccountsModalBtn').addEventListener('click', openAccountsModal);
+  document.getElementById('openBudgetsModalBtn').addEventListener('click', openBudgetsModal);
+  document.getElementById('exportCsvBtn').addEventListener('click', exportScopedCsv);
+
+  const clr = () => { state.selectedCategoryFilter = null; renderAll(); };
+  document.getElementById('clearCategoryFilterBtn').addEventListener('click', clr);
+  document.getElementById('donutClearFilterBtn').addEventListener('click', clr);
+
+  document.querySelectorAll('.ledger-type-btn').forEach(b => b.addEventListener('click', () => {
+    state.ledgerTypeFilter = b.dataset.ledgerType;
+    renderAll();
+  }));
+  document.getElementById('ledgerSearchInput').addEventListener('input', e => {
+    state.ledgerSearch = e.target.value;
+    if (state.computed) renderLedger(state.computed);
+  });
+
+  // Modals: Close, Backdrop, Escape & Tab Focus Trap
+  document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
+  ['confirmPasswordModal', 'bankDetailsModal', 'txModal', 'accountsModal', 'budgetsModal', 'confirmDeleteTxModal'].forEach(id => {
+    document.getElementById(id).addEventListener('click', e => {
+      if (e.target.id === id) closeModal(id);
+    });
+  });
+
+  document.addEventListener('keydown', e => {
+    if (!state.modalStack.length) return;
+    const top = state.modalStack[state.modalStack.length - 1];
+    if (e.key === 'Escape') {
+      closeModal(top.id);
+      return;
+    }
+    if (e.key === 'Tab') {
+      const modalEl = document.getElementById(top.id);
+      if (!modalEl) return;
+      const focusables = getFocusableElements(modalEl);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  // Password Confirmation & Bank Details
+  document.getElementById('confirmPasswordForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pwd = document.getElementById('confirmPasswordInput').value;
+    const err = document.getElementById('confirmPasswordError');
+    const btn = document.getElementById('confirmPasswordSubmitBtn');
+    if (!pwd) {
+      err.textContent = 'Enter your password.';
+      setVisible(err, true);
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Verifying…';
+    try {
+      await reauthenticateWithCredential(state.user, EmailAuthProvider.credential(state.user.email, pwd));
+      const cb2 = state.pendingPasswordCallback;
+      closeModal('confirmPasswordModal');
+      if (cb2) cb2();
+    } catch (_) {
+      err.textContent = 'Incorrect password. Please try again.';
+      setVisible(err, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Verify';
+    }
+  });
+
+  document.getElementById('bankDetailsEditBtn').addEventListener('click', () => {
+    const a = state.accounts.find(x => x.id === state.viewingBankAccId);
+    closeModal('bankDetailsModal');
+    if (a) populateAccountEditForm(a, true);
+  });
+
+  document.getElementById('unlockEditBankDetailsBtn').addEventListener('click', () => {
+    const a = state.accounts.find(x => x.id === document.getElementById('accEditId').value);
+    if (a) {
+      requestPasswordConfirmation(`Enter password to edit details for ${a.name}.`, () => {
+        state.unlockedEditAccId = a.id;
+        syncBankDetailsEditLockUI(a);
       });
-      const finishDrag = () => {
-        if (!isDragging) return;
-        isDragging = false;
-        const m = cb._chartMeta; if (!m) return;
-        const snapIdx = Math.max(0, Math.min(m.pts.length - 1, Math.round((m.centerX - m.currentTx) / m.spacing)));
-        state.pinnedScrubIdx = snapIdx;
-        applyChartSlidePosition(m.centerX - m.pts[snapIdx].x, true);
-      };
-      cb.addEventListener('pointerup', finishDrag);
-      cb.addEventListener('pointercancel', finishDrag);
-      cb.addEventListener('keydown', e => {
-        const m = cb._chartMeta; if (!m?.pts.length) return;
-        const cur = state.pinnedScrubIdx ?? m.pts.length - 1;
-        if (e.key === 'ArrowLeft' && cur > 0) { e.preventDefault(); state.pinnedScrubIdx = cur - 1; updateScrubReadout(state.pinnedScrubIdx); }
-        else if (e.key === 'ArrowRight' && cur < m.pts.length - 1) { e.preventDefault(); state.pinnedScrubIdx = cur + 1; updateScrubReadout(state.pinnedScrubIdx); }
+    }
+  });
+
+  // Transaction Form
+  document.querySelectorAll('.tx-type-tab').forEach(b => b.addEventListener('click', () => setTxModalType(b.dataset.txType)));
+  document.getElementById('txForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const amount = Number(document.getElementById('txAmount').value);
+    const date = document.getElementById('txDate').value;
+    const title = document.getElementById('txTitle').value.trim();
+    const accountId = document.getElementById('txAccount').value;
+    const toAccountId = document.getElementById('txToAccount').value;
+
+    if (!amount || amount <= 0 || !date || !title) return showToast('Fill amount, date, and description.', 'error');
+    if (date > todayLocalYMD()) return showToast('Date cannot be in the future.', 'error');
+    if (state.txModalType === 'transfer' && (state.accounts.length < 2 || accountId === toAccountId)) {
+      return showToast('Choose two different accounts.', 'error');
+    }
+
+    const editId = document.getElementById('txEditId').value;
+    try {
+      await saveTransaction({
+        id: editId || `tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        date,
+        title,
+        type: state.txModalType,
+        amount,
+        category: state.txModalCategory,
+        accountId,
+        toAccountId: state.txModalType === 'transfer' ? toAccountId : null,
+        method: document.getElementById('txMethod').value,
+        notes: document.getElementById('txNotes').value.trim(),
       });
+      closeModal('txModal');
+      showToast(editId ? 'Entry updated.' : 'Entry logged.');
+    } catch (err) {
+      showToast(`Save failed: ${err?.message || 'Try again.'}`, 'error');
+    }
+  });
+
+  document.getElementById('confirmDeleteTxBtn').addEventListener('click', async () => {
+    if (!state.pendingDeleteTxId) return;
+    try {
+      await deleteTransaction(state.pendingDeleteTxId);
+      state.pendingDeleteTxId = null;
+      closeModal('confirmDeleteTxModal');
+      showToast('Transaction deleted.');
+    } catch (err) {
+      showToast(`Delete failed: ${err?.message || 'Try again.'}`, 'error');
+    }
+  });
+
+  // Account Form & Safe Delete
+  document.querySelectorAll('.bal-mode-btn').forEach(b => b.addEventListener('click', () => setAccBalanceMode(b.dataset.balMode)));
+  document.getElementById('accBalanceInput').addEventListener('input', updateAccountBalanceFormulaPreview);
+  document.getElementById('resetAccFormBtn').addEventListener('click', resetAccountForm);
+
+  document.getElementById('accountForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = document.getElementById('accName').value.trim();
+    const type = document.getElementById('accType').value;
+    const rawBal = document.getElementById('accBalanceInput').value.trim();
+    const entered = Number(rawBal);
+    if (!name || rawBal === '' || isNaN(entered)) return showToast('Enter a valid name and balance.', 'error');
+
+    const editId = document.getElementById('accEditId').value;
+    const existing = editId ? state.accounts.find(a => a.id === editId) : null;
+    const st = editId ? computeAccountLiveStats(editId) : { net: 0 };
+    const canSave = !editId || state.unlockedEditAccId === editId;
+
+    const ifscVal = canSave ? document.getElementById('accIfsc').value.trim().toUpperCase() : (existing?.ifscCode || '');
+    if (ifscVal && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscVal)) {
+      return showToast('Enter a valid 11-character IFSC code (e.g., HDFC0000123).', 'error');
+    }
+
+    try {
+      await saveAccount({
+        id: editId || `acc_${Date.now()}`,
+        name,
+        type,
+        openingBalance: state.accBalanceMode === 'current' ? entered - st.net : entered,
+        createdAt: existing?.createdAt || Date.now(),
+        accountNumber: canSave ? document.getElementById('accNumber').value.trim() : (existing?.accountNumber || ''),
+        ifscCode: ifscVal,
+        branch: canSave ? document.getElementById('accBranch').value.trim() : (existing?.branch || ''),
+      });
+      resetAccountForm();
+      renderAccountsManagerList();
+      showToast(editId ? 'Account updated.' : `Added "${name}".`);
+    } catch (err) {
+      showToast(`Account save failed: ${err?.message || 'Try again.'}`, 'error');
+    }
+  });
+
+  document.getElementById('cancelDeleteAccBtn').addEventListener('click', () => {
+    state.pendingDeleteAccId = null;
+    setVisible(document.getElementById('deleteAccountGuard'), false);
+  });
+
+  document.getElementById('confirmDeleteAccBtn').addEventListener('click', async () => {
+    const id = state.pendingDeleteAccId;
+    const target = document.getElementById('reassignTargetSelect').value || null;
+    if (!id) return;
+    try {
+      await deleteAccountWithReassign(id, target);
+      if (document.getElementById('accEditId').value === id) resetAccountForm();
+      state.pendingDeleteAccId = null;
+      setVisible(document.getElementById('deleteAccountGuard'), false);
+      renderAccountsManagerList();
+      showToast('Account removed.');
+    } catch (err) {
+      showToast(`Could not remove account: ${err?.message || 'Try again.'}`, 'error');
+    }
+  });
+
+  // Budgets Form
+  document.getElementById('budgetsForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const next = {};
+    document.querySelectorAll('[data-budget-cat]').forEach(i => {
+      const v = Number(i.value);
+      if (v > 0) next[i.dataset.budgetCat] = v;
+    });
+    try {
+      await saveBudgetsMap(next);
+      closeModal('budgetsModal');
+      showToast('Monthly budget caps saved.');
+    } catch (err) {
+      showToast(`Budget save failed: ${err?.message || 'Try again.'}`, 'error');
+    }
+  });
+}
+
+window.addEventListener('load', () => {
+  wireEvents();
+  initFirebaseApp();
+});
