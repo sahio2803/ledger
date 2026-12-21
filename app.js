@@ -800,3 +800,171 @@ function openUnlockedBankDetailsModal(accId) {
   });
   openModal('bankDetailsModal');
 }
+
+
+function renderBalanceTrendChart(data) {
+  const container = document.getElementById('balanceChartContainer');
+  const svg = document.getElementById('balanceChartSvg');
+  const buckets = data.buckets;
+
+  const W = Math.max(300, Math.round(container.clientWidth || 560));
+  const H = Math.max(210, Math.round(container.clientHeight || 236));
+  const pad = { top: 20, bottom: 48 };
+  const plotH = H - pad.top - pad.bottom;
+  const centerX = W / 2;
+  const spacing = Math.max(64, Math.min(92, W / 4.2));
+  const axisY = H - 16;
+  const capW = W < 400 ? 36 : 44;
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const vals = buckets.map(b => b.closingBalance);
+  const avgVal = vals.reduce((s, v) => s + v, 0) / (vals.length || 1);
+  let minV = Math.min(...vals, avgVal);
+  let maxV = Math.max(...vals, avgVal);
+  if (minV === maxV) {
+    const sp = Math.max(1000, Math.abs(minV) * 0.2);
+    minV -= sp; maxV += sp;
+  } else {
+    const sp = maxV - minV;
+    minV -= sp * 0.22; maxV += sp * 0.18;
+  }
+
+  const yFor = v => pad.top + plotH - ((v - minV) / (maxV - minV)) * plotH;
+  const avgY = Math.max(pad.top + 14, Math.min(pad.top + plotH - 14, yFor(avgVal)));
+  const avgText = `AVG.${fmtAvgBadgeINR(avgVal)}`;
+  const avgPillW = Math.max(76, avgText.length * 7.2 + 20);
+
+  const pts = buckets.map((b, i) => ({ x: i * spacing, y: yFor(b.closingBalance), bucket: b }));
+  const activeIdx = (state.pinnedScrubIdx !== null && state.pinnedScrubIdx < pts.length)
+    ? state.pinnedScrubIdx
+    : pts.length - 1;
+
+  const translateX = centerX - pts[activeIdx].x;
+  const ap = pts[activeIdx];
+  const pText = ap.bucket.shortLabel;
+  const pW = Math.max(54, pText.length * 8 + 22);
+
+  const xLabels = pts.map((p, i) =>
+    `<text data-axis-idx="${i}" x="${p.x}" y="${axisY + 4}" text-anchor="middle" fill="#94A3B8" font-size="12" font-weight="500">${escapeHtml(p.bucket.shortLabel)}</text>`
+  ).join('');
+
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="sg" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#FF9933" stop-opacity="0.3"/>
+        <stop offset="100%" stop-color="#FFB347" stop-opacity="1"/>
+      </linearGradient>
+    </defs>
+    <!-- Faint dashed average baseline -->
+    <line x1="${avgPillW + 8}" y1="${avgY}" x2="${W - 4}" y2="${avgY}" stroke="rgba(148,163,184,0.2)" stroke-width="1.2" stroke-dasharray="4 6"/>
+    <!-- Fixed Center Vertical Highlight Capsule -->
+    <rect id="scrubPillBg" x="${centerX - capW / 2}" y="${pad.top - 6}" width="${capW}" height="${plotH + 12}" rx="${capW / 2}" fill="rgba(148,163,184,0.12)"/>
+    <!-- Sliding Track (curve + X-axis labels slide underneath the center capsule) -->
+    <g id="chartSlideGroup" transform="translate(${translateX}, 0)">
+      <path d="${buildMonotoneCurvePath(pts)}" fill="none" stroke="url(#sg)" stroke-width="3.4" stroke-linecap="round"/>
+      ${xLabels}
+    </g>
+    <!-- Fixed Left AVG Pill -->
+    <g id="avgPillGroup">
+      <rect x="4" y="${avgY - 12}" width="${avgPillW}" height="24" rx="12" fill="#8E94A0"/>
+      <text x="${4 + avgPillW / 2}" y="${avgY + 3.8}" text-anchor="middle" fill="#070A0F" font-size="11" font-weight="700">${escapeHtml(avgText)}</text>
+    </g>
+    <!-- Fixed Center Glowing Active Node -->
+    <circle id="scrubDotGlow" cx="${centerX}" cy="${ap.y}" r="12" fill="rgba(255,153,51,0.22)"/>
+    <circle id="scrubDot" cx="${centerX}" cy="${ap.y}" r="7" fill="#FF9933" stroke="#0E131B" stroke-width="3"/>
+    <!-- Fixed Center Active X-Axis Pill -->
+    <g id="activeAxisPillGroup" transform="translate(${centerX}, ${axisY})">
+      <rect id="activeAxisPillRect" x="${-pW / 2}" y="-13" width="${pW}" height="26" rx="13" fill="#FF9933"/>
+      <text id="activeAxisPillText" x="0" y="4.2" text-anchor="middle" fill="#070A0F" font-size="12" font-weight="700">${escapeHtml(pText)}</text>
+    </g>
+  `;
+
+  container._chartMeta = { pts, W, H, centerX, spacing, axisY, currentTx: translateX, minTx: centerX - pts[pts.length - 1].x, maxTx: centerX };
+  updateScrubReadout(activeIdx, true);
+}
+
+function applyChartSlidePosition(tx, snap = false) {
+  const c = document.getElementById('balanceChartContainer'), m = c?._chartMeta;
+  if (!m) return;
+  const clampedTx = Math.max(m.minTx, Math.min(m.maxTx, tx));
+  m.currentTx = clampedTx;
+
+  const slideGroup = document.getElementById('chartSlideGroup');
+  if (slideGroup) {
+    slideGroup.style.transition = snap ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+    slideGroup.setAttribute('transform', `translate(${clampedTx}, 0)`);
+  }
+
+  // Determine active bucket closest to centerX
+  const floatIdx = (m.centerX - clampedTx) / m.spacing;
+  const idx = Math.max(0, Math.min(m.pts.length - 1, Math.round(floatIdx)));
+  const p = m.pts[idx];
+
+  // Interpolate dot Y smoothly along the curve
+  const i0 = Math.max(0, Math.min(m.pts.length - 1, Math.floor(floatIdx)));
+  const i1 = Math.max(0, Math.min(m.pts.length - 1, Math.ceil(floatIdx)));
+  const frac = floatIdx - i0;
+  const interpY = m.pts[i0].y + (m.pts[i1].y - m.pts[i0].y) * (i1 === i0 ? 0 : frac);
+
+  document.getElementById('scrubDot')?.setAttribute('cy', interpY);
+  document.getElementById('scrubDotGlow')?.setAttribute('cy', interpY);
+
+  // Fade out X-axis labels underneath the center active pill
+  const pillHalfW = Math.max(54, p.bucket.shortLabel.length * 8 + 22) / 2 + 12;
+  document.getElementById('balanceChartSvg')?.querySelectorAll('text[data-axis-idx]').forEach(el => {
+    const screenX = Number(el.getAttribute('x')) + clampedTx;
+    el.style.opacity = Math.abs(screenX - m.centerX) < pillHalfW ? '0' : '1';
+  });
+
+  if (state.lastScrubIdx !== idx || snap) {
+    state.lastScrubIdx = idx;
+    const lb = p.bucket.shortLabel, w = Math.max(54, lb.length * 8 + 22);
+    const ag = document.getElementById('activeAxisPillGroup'), ar = document.getElementById('activeAxisPillRect'), at = document.getElementById('activeAxisPillText');
+    if (ag && ar && at) {
+      ag.setAttribute('transform', `translate(${m.centerX}, ${m.axisY})`);
+      ar.setAttribute('x', -w / 2); ar.setAttribute('width', w); at.textContent = lb;
+    }
+    const isLast = idx === m.pts.length - 1;
+    const dv = isLast && state.computed ? state.computed.currentBalance : p.bucket.closingBalance;
+    document.getElementById('scrubValue').textContent = fmtINR(dv);
+    document.getElementById('scrubLabel').textContent = `${p.bucket.label} • ${isLast ? 'Closing' : 'Net'} (${p.bucket.periodNet >= 0 ? '+' : ''}${fmtINR(p.bucket.periodNet, true)})`;
+  }
+}
+
+function updateScrubReadout(idx, force = false) {
+  const c = document.getElementById('balanceChartContainer'), m = c?._chartMeta;
+  if (!m || !m.pts[idx] || (!force && state.lastScrubIdx === idx)) return;
+  applyChartSlidePosition(m.centerX - m.pts[idx].x, true);
+}
+// ... existing code ...
+      const cb = document.getElementById('balanceChartContainer');
+      let isDragging = false, dragStartX = 0, dragStartTx = 0;
+
+      cb.addEventListener('pointerdown', e => {
+        const m = cb._chartMeta; if (!m?.pts.length) return;
+        isDragging = true; dragStartX = e.clientX; dragStartTx = m.currentTx;
+        cb.setPointerCapture?.(e.pointerId);
+      });
+      cb.addEventListener('pointermove', e => {
+        if (!isDragging) return;
+        const m = cb._chartMeta; if (!m) return;
+        const scale = m.W / Math.max(1, cb.getBoundingClientRect().width);
+        applyChartSlidePosition(dragStartTx + (e.clientX - dragStartX) * scale, false);
+      });
+      const finishDrag = () => {
+        if (!isDragging) return;
+        isDragging = false;
+        const m = cb._chartMeta; if (!m) return;
+        const snapIdx = Math.max(0, Math.min(m.pts.length - 1, Math.round((m.centerX - m.currentTx) / m.spacing)));
+        state.pinnedScrubIdx = snapIdx;
+        applyChartSlidePosition(m.centerX - m.pts[snapIdx].x, true);
+      };
+      cb.addEventListener('pointerup', finishDrag);
+      cb.addEventListener('pointercancel', finishDrag);
+      cb.addEventListener('keydown', e => {
+        const m = cb._chartMeta; if (!m?.pts.length) return;
+        const cur = state.pinnedScrubIdx ?? m.pts.length - 1;
+        if (e.key === 'ArrowLeft' && cur > 0) { e.preventDefault(); state.pinnedScrubIdx = cur - 1; updateScrubReadout(state.pinnedScrubIdx); }
+        else if (e.key === 'ArrowRight' && cur < m.pts.length - 1) { e.preventDefault(); state.pinnedScrubIdx = cur + 1; updateScrubReadout(state.pinnedScrubIdx); }
+      });
