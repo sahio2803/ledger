@@ -777,3 +777,26 @@ await saveBudgetsMap(next); closeModal('budgetsModal'); showToast('Monthly budge
 });
 }
 ​window.addEventListener('load', () => { wireEvents(); initFirebaseApp(); });
+
+function openUnlockedBankDetailsModal(accId) {
+  const acc = state.accounts.find(a => a.id === accId); if (!acc) return;
+  state.viewingBankAccId = acc.id;
+  document.getElementById('bankDetailsModalTitle').textContent = `${acc.name} — Bank Details`;
+  const rows = [
+    { label: 'Account Number', value: acc.accountNumber || '', mono: true },
+    { label: 'IFSC Code', value: acc.ifscCode || '', mono: true },
+    { label: 'Branch', value: acc.branch || '', mono: false },
+  ];
+  const body = document.getElementById('bankDetailsBody');
+  const filledRows = rows.filter(r => r.value);
+  const copyAllBtn = filledRows.length > 1
+    ? `<button type="button" id="copyAllBankBtn" class="btn btn--saffron-soft btn--sm" style="width:100%">Copy All Details</button>`
+    : '';
+  body.innerHTML = rows.map((r, i) => `<div class="detail-row"><div class="min-w-0"><div class="detail-row__label">${escapeHtml(r.label)}</div><div class="detail-row__value ${r.value ? '' : 'is-empty'} ${r.mono ? 'is-mono' : ''}">${r.value ? escapeHtml(r.value) : 'Not added'}</div></div>${r.value ? `<button type="button" data-copy-idx="${i}" class="btn btn--surface btn--sm shrink-0">Copy</button>` : ''}</div>`).join('') + copyAllBtn;
+  body.querySelectorAll('[data-copy-idx]').forEach(b => b.addEventListener('click', () => { const r = rows[Number(b.dataset.copyIdx)]; if (r?.value) copyTextToClipboard(r.value, r.label); }));
+  document.getElementById('copyAllBankBtn')?.addEventListener('click', () => {
+    const summary = [`Account Name: ${acc.name}`, ...filledRows.map(r => `${r.label}: ${r.value}`)].join('\n');
+    copyTextToClipboard(summary, 'All bank details');
+  });
+  openModal('bankDetailsModal');
+}
