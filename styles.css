@@ -1,1 +1,149 @@
-
+/* ... existing code ... */
+​/* ----------------------------------------------------------------------------
+4. STICKY TOP HEADER (Mobile-First: Two-Row Spaced Layout on Phones)
+---------------------------------------------------------------------------- */
+.topbar {
+position: sticky;
+top: 0;
+z-index: var(--z-header);
+background-color: rgba(11, 14, 20, 0.94);
+border-bottom: 1px solid var(--border-hairline);
+backdrop-filter: blur(12px);
+-webkit-backdrop-filter: blur(12px);
+}
+​.topbar__inner {
+max-width: var(--container-max);
+margin: 0 auto;
+min-height: var(--header-h);
+padding: 0.65rem 1rem;
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+justify-content: space-between;
+gap: 0.65rem 0.75rem;
+}
+​.topbar__brand {
+display: flex;
+align-items: center;
+gap: 0.65rem;
+min-width: 0;
+flex: 1 1 auto;
+}
+​.brand-mark {
+width: 34px;
+height: 34px;
+border-radius: 10px;
+background-color: var(--saffron-500);
+color: var(--text-on-accent);
+display: flex;
+align-items: center;
+justify-content: center;
+flex-shrink: 0;
+}
+​.topbar__titles {
+min-width: 0;
+}
+​.topbar__title-row {
+display: flex;
+align-items: center;
+gap: 0.5rem;
+min-width: 0;
+}
+​.topbar__title {
+font-size: 0.95rem;
+font-weight: 700;
+letter-spacing: -0.015em;
+color: var(--text-strong);
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+​.topbar__subtitle {
+display: none;
+font-size: 0.6875rem;
+color: var(--text-muted);
+}
+​/* Mobile-only Sign Out button sits neatly opposite the brand on Row 1 */
+.topbar__signout-mobile {
+display: inline-flex;
+padding: 0.5rem;
+flex-shrink: 0;
+}
+​/* Row 2 on mobile: full-width, evenly spaced primary action strip */
+.topbar__actions {
+display: grid;
+grid-template-columns: auto auto 1fr;
+align-items: center;
+gap: 0.5rem;
+width: 100%;
+flex-shrink: 0;
+}
+​/* Hide desktop Sign Out & verbose labels on compact phones */
+.topbar__signout-desktop,
+.label-md,
+.label-lg,
+.sync-wrap {
+display: none;
+}
+​.label-sm {
+display: inline;
+}
+​.topbar__sms-btn,
+.topbar__accounts-btn {
+padding: 0.55rem 0.75rem;
+justify-content: center;
+}
+​.topbar__log-btn {
+padding: 0.55rem 0.9rem;
+font-size: 0.8rem;
+justify-content: center;
+}
+​/* ----------------------------------------------------------------------------
+5. MAIN DASHBOARD CONTAINER & ONBOARDING BANNER
+---------------------------------------------------------------------------- /
+/ ... existing code ... */
+​/* ----------------------------------------------------------------------------
+13. RESPONSIVE BREAKPOINTS (Mobile-First Progressive Enhancement)
+---------------------------------------------------------------------------- */
+@media (min-width: 480px) {
+.tx-cat-grid {
+grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+}
+​@media (min-width: 640px) {
+/* Collapse back to a crisp single-row header on tablet & desktop */
+.topbar__inner {
+height: var(--header-h);
+padding: 0 1.5rem;
+flex-wrap: nowrap;
+gap: 0.75rem;
+}
+​.topbar__brand {
+flex: 0 1 auto;
+}
+​.topbar__signout-mobile {
+display: none;
+}
+​.topbar__actions {
+display: flex;
+width: auto;
+gap: 0.5rem;
+}
+​.topbar__signout-desktop {
+display: inline-flex;
+padding: 0.5rem;
+}
+​.brand-mark {
+width: 36px;
+height: 36px;
+border-radius: 11px;
+}
+​.topbar__title    { font-size: 1rem; }
+.topbar__subtitle { display: block; }
+.pill--id         { max-width: 132px; }
+.label-sm         { display: inline; }
+​.topbar__sms-btn      { padding: 0.5rem 0.65rem; }
+.topbar__accounts-btn { padding: 0.5rem 0.75rem; }
+.topbar__log-btn      { padding: 0.5rem 1rem; font-size: 0.8125rem; }
+​.dashboard-main {
+/* ... existing code ... */
