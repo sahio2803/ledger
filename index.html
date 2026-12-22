@@ -9,33 +9,71 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF9933'/%3E%3Cpath d='M6 22l7-7 5 5 8-10' fill='none' stroke='%23070A0F' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <title>LedgerCloud — Personal Finance Ledger</title>
 
-  <!-- 1. CRITICAL INLINE LOGIN CSS (~1.5 KB) — Instant First Paint on Slow Connections -->
+  <!-- Progressive font enhancement (system-ui fallback paints immediately) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Core Inline CSS: Login Gate & Essential Base (instant first paint) -->
   <style>
     :root {
       color-scheme: dark;
-      --lc-bg: #0B0E14;
-      --lc-surface: #111620;
-      --lc-elev: #171E2C;
-      --lc-text: #E2E8F0;
-      --lc-muted: #94A3B8;
-      --lc-saffron: #FF9933;
-      --lc-saffron-hov: #FFB366;
-      --lc-border: rgba(148, 163, 184, 0.2);
-      --lc-danger-bg: rgba(244, 63, 94, 0.12);
-      --lc-danger-bd: rgba(244, 63, 94, 0.32);
-      --lc-danger-tx: #FDA4AF;
+      --bg-canvas: #0B0E14;
+      --bg-surface: #111620;
+      --bg-elevated: #171E2C;
+      --bg-input: #0B0E14;
+      --border-hairline: rgba(148, 163, 184, 0.14);
+      --border-subtle: rgba(148, 163, 184, 0.22);
+      --text-primary: #E2E8F0;
+      --text-secondary: #CBD5E1;
+      --text-muted: #94A3B8;
+      --text-on-accent: #070A0F;
+      --saffron-400: #FFB366;
+      --saffron-500: #FF9933;
+      --rose-300: #FDA4AF;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-card: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
     }
-    *, *::before, *::after { box-sizing: border-box; }
-    [hidden], .is-hidden { display: none !important; }
-    body {
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden],
+    .is-hidden {
+      display: none !important;
+    }
+
+    html, body {
       margin: 0;
+      padding: 0;
       min-height: 100vh;
-      background: var(--lc-bg);
-      color: var(--lc-text);
-      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       line-height: 1.45;
       -webkit-font-smoothing: antialiased;
     }
+
+    /* Disable long-press text selection on UI while keeping inputs editable */
+    html, body, button, a, svg {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input, textarea, select {
+      -webkit-user-select: text;
+      -moz-user-select: text;
+      -ms-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
+
+    /* Auth Gate Layout & Controls */
     .auth-gate {
       min-height: 100vh;
       display: flex;
@@ -43,96 +81,215 @@
       justify-content: center;
       padding: 1.25rem;
     }
-    .auth-wrap { width: 100%; max-width: 26rem; display: flex; flex-direction: column; gap: 1.25rem; }
-    .auth-head { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
-    .auth-logo {
-      width: 48px; height: 48px; border-radius: 14px;
-      background: var(--lc-saffron); color: #070A0F;
-      display: flex; align-items: center; justify-content: center;
+    .auth-wrap {
+      width: 100%;
+      max-width: 26rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
     }
-    .auth-title { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; color: #FFF; }
-    .auth-sub { margin: 0; font-size: 0.78rem; color: var(--lc-muted); }
+    .auth-head {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .auth-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--saffron-500);
+      color: var(--text-on-accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 24px -10px rgba(255, 153, 51, 0.45);
+    }
+    .auth-title {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+    }
+    .auth-sub {
+      margin: 0;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
     .auth-card {
-      background: var(--lc-surface);
-      border: 1px solid rgba(148, 163, 184, 0.14);
-      border-radius: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
       padding: 1.25rem;
       display: flex;
       flex-direction: column;
       gap: 1rem;
-      box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
+      box-shadow: var(--shadow-card);
     }
-    .auth-form { display: flex; flex-direction: column; gap: 0.9rem; }
-    .auth-label { display: block; font-size: 0.75rem; font-weight: 500; color: #CBD5E1; margin-bottom: 0.35rem; }
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .auth-label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 0.35rem;
+    }
     .auth-id-group {
-      display: flex; align-items: stretch; border-radius: 12px; overflow: hidden;
-      background: var(--lc-bg); border: 1px solid var(--lc-border);
+      display: flex;
+      align-items: stretch;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
     }
-    .auth-id-group:focus-within { border-color: var(--lc-saffron); box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2); }
+    .auth-id-group:focus-within {
+      border-color: var(--saffron-500);
+      box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2);
+    }
     .auth-id-input {
-      flex: 1; min-width: 0; border: 0; background: transparent; color: #FFF;
-      font: inherit; font-size: 0.875rem; padding: 0.65rem 0.85rem; outline: none;
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: #FFFFFF;
+      font: inherit;
+      font-size: 0.875rem;
+      padding: 0.65rem 0.85rem;
+      outline: none;
     }
     .auth-id-suffix {
-      display: flex; align-items: center; padding: 0 0.75rem;
-      font-size: 0.75rem; font-weight: 600; color: var(--lc-saffron-hov);
-      background: var(--lc-elev); border-left: 1px solid rgba(148, 163, 184, 0.16);
-      user-select: none; flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      padding: 0 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--saffron-400);
+      background: var(--bg-elevated);
+      border-left: 1px solid var(--border-hairline);
+      user-select: none;
+      flex-shrink: 0;
     }
-    .auth-hint { margin: 0.35rem 0 0; font-size: 0.7rem; color: var(--lc-muted); }
-    .auth-pwd-wrap { position: relative; }
+    .auth-hint {
+      margin: 0.35rem 0 0;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+    .auth-pwd-wrap {
+      position: relative;
+    }
     .auth-pwd-input {
-      width: 100%; border-radius: 12px; background: var(--lc-bg);
-      border: 1px solid var(--lc-border); color: #FFF;
-      font: inherit; font-size: 0.875rem; padding: 0.65rem 2.75rem 0.65rem 0.85rem; outline: none;
+      width: 100%;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: #FFFFFF;
+      font: inherit;
+      font-size: 0.875rem;
+      padding: 0.65rem 2.75rem 0.65rem 0.85rem;
+      outline: none;
     }
-    .auth-pwd-input:focus { border-color: var(--lc-saffron); box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2); }
+    .auth-pwd-input:focus {
+      border-color: var(--saffron-500);
+      box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2);
+    }
     .auth-pwd-toggle {
-      position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%);
-      width: 32px; height: 32px; border: 0; border-radius: 8px;
-      background: transparent; color: var(--lc-muted); cursor: pointer;
-      display: flex; align-items: center; justify-content: center;
+      position: absolute;
+      right: 0.5rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
-    .auth-pwd-toggle:hover { color: #FFF; }
+    .auth-pwd-toggle:hover {
+      color: #FFFFFF;
+    }
     .auth-submit {
-      width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-      border: 0; border-radius: 12px; padding: 0.7rem 1rem;
-      background: var(--lc-saffron); color: #070A0F;
-      font: inherit; font-size: 0.875rem; font-weight: 700; cursor: pointer;
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      border: 0;
+      border-radius: var(--radius-md);
+      padding: 0.7rem 1rem;
+      background: var(--saffron-500);
+      color: var(--text-on-accent);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
     }
-    .auth-submit:hover:not(:disabled) { background: var(--lc-saffron-hov); }
-    .auth-submit:disabled { opacity: 0.55; cursor: not-allowed; }
+    .auth-submit:hover:not(:disabled) {
+      background: var(--saffron-400);
+    }
+    .auth-submit:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
     .auth-spinner {
-      width: 15px; height: 15px; border-radius: 50%;
-      border: 2px solid rgba(7, 10, 15, 0.28); border-top-color: #070A0F;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 2px solid rgba(7, 10, 15, 0.28);
+      border-top-color: #070A0F;
       animation: lcSpin 0.7s linear infinite;
     }
-    @keyframes lcSpin { to { transform: rotate(360deg); } }
+    @keyframes lcSpin {
+      to { transform: rotate(360deg); }
+    }
     .auth-error {
-      border-radius: 12px; padding: 0.65rem 0.85rem; font-size: 0.75rem; line-height: 1.45;
-      background: var(--lc-danger-bg); border: 1px solid var(--lc-danger-bd); color: var(--lc-danger-tx);
+      border-radius: var(--radius-md);
+      padding: 0.65rem 0.85rem;
+      font-size: 0.75rem;
+      line-height: 1.45;
+      background: rgba(244, 63, 94, 0.12);
+      border: 1px solid rgba(244, 63, 94, 0.32);
+      color: var(--rose-300);
     }
     .auth-foot {
-      padding-top: 0.75rem; border-top: 1px solid rgba(30, 41, 59, 0.88);
-      display: flex; align-items: center; justify-content: space-between;
-      font-size: 0.7rem; color: var(--lc-muted);
+      padding-top: 0.75rem;
+      border-top: 1px solid rgba(30, 41, 59, 0.88);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--text-muted);
     }
-    .auth-conn { display: inline-flex; align-items: center; gap: 0.4rem; }
-    .auth-conn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lc-saffron); }
+    .auth-conn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .auth-conn-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--saffron-500);
+    }
   </style>
 
-  <!-- 2. Full Dashboard Stylesheet (cache-busted for GitHub Pages) -->
+  <!-- Full Dashboard Stylesheet -->
   <link rel="stylesheet" href="./styles.css" />
-
-  <!-- 3. Inter Font (non-blocking display=swap) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 </head>
 <body>
 
   <!-- ==================== STRICT FIREBASE LOGIN GATE (SIGN-IN ONLY) ==================== -->
-  <main id="authGate" class="auth-gate">
+  <section id="authGate" class="auth-gate" aria-label="Sign in">
     <div class="auth-wrap">
       <div class="auth-head">
         <div class="auth-logo">
@@ -188,12 +345,12 @@
         </div>
       </div>
     </div>
-  </main>
+  </section>
 
   <!-- ==================== PROTECTED DASHBOARD SHELL (Hidden until Authenticated) ==================== -->
   <div id="appShell" class="is-hidden" hidden>
 
-    <!-- Sticky Header -->
+    <!-- Sticky Header (Spaced two-row layout on mobile, single row on tablet+) -->
     <header class="topbar">
       <div class="topbar__inner">
         <div class="topbar__brand">
@@ -217,7 +374,7 @@
         </div>
 
         <!-- Mobile-only top-right Sign Out -->
-        <button id="signOutBtnMobile" type="button" class="btn btn--surface btn--signout topbar__signout-mobile" title="Sign Out" aria-label="Sign Out">
+        <button id="signOutBtnMobile" type="button" class="btn btn--ghost btn--signout topbar__signout-mobile" title="Sign Out" aria-label="Sign Out">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
             <polyline points="16 17 21 12 16 7" />
@@ -252,7 +409,7 @@
             <span>Log Entry</span>
           </button>
 
-          <button id="signOutBtn" type="button" class="btn btn--surface btn--signout topbar__signout-desktop" title="Sign Out" aria-label="Sign Out">
+          <button id="signOutBtn" type="button" class="btn btn--ghost btn--signout topbar__signout-desktop" title="Sign Out" aria-label="Sign Out">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
               <polyline points="16 17 21 12 16 7" />
@@ -267,7 +424,7 @@
     <!-- Main Dashboard -->
     <main class="dashboard-main">
 
-      <!-- First-Time Onboarding Banner (0 accounts) -->
+      <!-- First-Time Onboarding Banner (shown when 0 accounts exist) -->
       <section id="emptyOnboardingBanner" class="lc-card onboarding-banner is-hidden" hidden>
         <div class="onboarding-banner__body">
           <span class="pill pill--saffron">Get Started</span>
@@ -291,7 +448,7 @@
           <span class="section-eyebrow">Accounts</span>
           <span id="inheritedContextHint" class="context-hint">Add an account to start logging</span>
         </div>
-        <div id="accountsStrip" class="accounts-strip hide-scrollbar"></div>
+        <div id="accountsStrip" class="accounts-strip hide-scrollbar scroll-fade-x"></div>
       </section>
 
       <!-- 2. Collapsible Smart SMS & Statement Import Drawer -->
@@ -323,7 +480,7 @@
             </div>
 
             <textarea id="smsImportInput" rows="3" class="lc-input sms-card__textarea"
-              placeholder="INR 1,250.00 debited from A/C XX4821 at Amazon on 18/12/2026 via UPI&#10;Credited Rs. 25,000 Salary NEFT"></textarea>
+              placeholder="INR 1,250.00 debited from A/C XX4821 at Amazon via UPI&#10;Credited Rs. 25,000 Salary NEFT"></textarea>
 
             <div class="sms-card__foot">
               <span class="form-hint">Detects amount, date (DD/MM/YYYY or YYYY-MM-DD), credit/debit, method, and category.</span>
@@ -346,7 +503,7 @@
 
       <!-- 3. Primary Charts Grid -->
       <section class="charts-grid">
-        <!-- Hero Balance Trend Card -->
+        <!-- Hero Balance Trend Card (Center-Locked Swipe Scrubber + Rolling Dial) -->
         <div class="lc-hero-chart-card chart-card charts-grid__trend">
           <div class="hero-chart-topbar">
             <span id="reconcileSubLabel" class="reconcile-label">Opening ₹0 + Net ₹0</span>
@@ -375,62 +532,75 @@
             class="balance-chart-container">
             <svg id="balanceChartSvg" class="chart-svg" role="img" aria-label="Balance Trend Line Chart"></svg>
           </div>
+
+          <!-- Multi-Line All-Accounts Inspection Pill & Interactive Color Legend -->
+          <div id="chartInspectWrap" class="chart-inspect-wrap is-hidden" hidden>
+            <div id="chartInspectBanner" class="chart-inspect-pill"></div>
+          </div>
+          <div id="chartAccountLegend" class="chart-legend hide-scrollbar scroll-fade-x is-hidden" hidden aria-label="Account lines legend"></div>
         </div>
 
-        <!-- Income vs Outflow Bars -->
+        <!-- Income vs Outflow Bars (Center-Locked Swipe Scrubber) -->
         <div class="lc-card chart-card charts-grid__inout">
           <div class="inout-head">
             <div>
               <h2 class="card-title">Income vs Outflow</h2>
-              <p id="inOutHoverReadout" class="card-subtitle">Hover or tap any bucket for exact totals</p>
+              <p id="inOutHoverReadout" class="card-subtitle">Swipe or tap any period for exact totals</p>
             </div>
             <div class="inout-legend">
               <span class="legend-item"><span class="legend-swatch legend-swatch--in"></span>In</span>
               <span class="legend-item"><span class="legend-swatch legend-swatch--out"></span>Out</span>
             </div>
           </div>
-          <div id="inOutChartContainer" class="inout-chart-container">
+          <div id="inOutChartContainer" tabindex="0" role="slider"
+            aria-label="Income vs Outflow scrubber — swipe left or right, tap a period, or use arrow keys"
+            class="inout-chart-container">
             <svg id="inOutChartSvg" class="chart-svg" role="img" aria-label="Income vs Outflow Bar Chart"></svg>
           </div>
         </div>
       </section>
 
       <!-- 4. Period Cashflow KPI Strip -->
-      <section class="kpi-grid" aria-label="Period Summary">
-        <div class="lc-card kpi-card">
-          <div class="kpi-card__head">
-            <span id="kpiIncomeLabel" class="kpi-card__label">6-Month Income</span>
-            <span class="kpi-dot kpi-dot--income"></span>
-          </div>
-          <div id="kpiIncome" class="kpi-card__value text-income">₹0</div>
-          <p id="kpiIncomeSub" class="kpi-card__sub">0 credits in range</p>
+      <section aria-label="Period Summary">
+        <div class="section-head">
+          <span id="kpiSectionEyebrow" class="section-eyebrow">6-Month Cashflow</span>
         </div>
-
-        <div class="lc-card kpi-card">
-          <div class="kpi-card__head">
-            <span id="kpiSpendLabel" class="kpi-card__label">6-Month Spend</span>
-            <span class="kpi-dot kpi-dot--expense"></span>
+        <div class="kpi-grid">
+          <div class="lc-card kpi-card">
+            <div class="kpi-card__head">
+              <span id="kpiIncomeLabel" class="kpi-card__label">Income</span>
+              <span class="kpi-dot kpi-dot--income"></span>
+            </div>
+            <div id="kpiIncome" class="kpi-card__value text-income">₹0</div>
+            <p id="kpiIncomeSub" class="kpi-card__sub">0 credits in range</p>
           </div>
-          <div id="kpiSpend" class="kpi-card__value text-expense">₹0</div>
-          <p id="kpiSpendSub" class="kpi-card__sub">0 debits in range</p>
-        </div>
 
-        <div class="lc-card kpi-card">
-          <div class="kpi-card__head">
-            <span id="kpiNetLabel" class="kpi-card__label">6-Month Net Flow</span>
-            <span class="kpi-dot kpi-dot--net"></span>
+          <div class="lc-card kpi-card">
+            <div class="kpi-card__head">
+              <span id="kpiSpendLabel" class="kpi-card__label">Spend</span>
+              <span class="kpi-dot kpi-dot--expense"></span>
+            </div>
+            <div id="kpiSpend" class="kpi-card__value text-expense">₹0</div>
+            <p id="kpiSpendSub" class="kpi-card__sub">0 debits in range</p>
           </div>
-          <div id="kpiNet" class="kpi-card__value">₹0</div>
-          <p id="kpiNetSub" class="kpi-card__sub">Income minus spend</p>
-        </div>
 
-        <div class="lc-card kpi-card">
-          <div class="kpi-card__head">
-            <span class="kpi-card__label">Savings Rate</span>
-            <span id="kpiSavingsBadge" class="pill pill--neutral">&mdash;</span>
+          <div class="lc-card kpi-card">
+            <div class="kpi-card__head">
+              <span id="kpiNetLabel" class="kpi-card__label">Net Flow</span>
+              <span class="kpi-dot kpi-dot--net"></span>
+            </div>
+            <div id="kpiNet" class="kpi-card__value">₹0</div>
+            <p id="kpiNetSub" class="kpi-card__sub">Income minus spend</p>
           </div>
-          <div id="kpiSavingsRate" class="kpi-card__value">0%</div>
-          <p id="kpiSavingsSub" class="kpi-card__sub">Of period income</p>
+
+          <div class="lc-card kpi-card kpi-card--rate">
+            <div class="kpi-card__head">
+              <span class="kpi-card__label">Savings Rate</span>
+              <span id="kpiSavingsBadge" class="pill pill--neutral">&mdash;</span>
+            </div>
+            <div id="kpiSavingsRate" class="kpi-card__value kpi-card__value--rate">0%</div>
+            <p id="kpiSavingsSub" class="kpi-card__sub">Of period income</p>
+          </div>
         </div>
       </section>
 
@@ -594,7 +764,7 @@
       <div class="modal-head">
         <div>
           <h3 id="accountsModalTitle" class="modal-title">Manage Bank Accounts &amp; Wallets</h3>
-          <p class="modal-desc">Set true starting balances or auto-calculate from your current balance.</p>
+          <p class="modal-desc">Set true starting balances, bank logos, colors, or credit card limits.</p>
         </div>
         <button type="button" class="icon-btn" data-close-modal="accountsModal" aria-label="Close dialog">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -629,7 +799,7 @@
         <div class="form-grid-2">
           <div>
             <label for="accName" class="form-label">Account Name</label>
-            <input id="accName" type="text" maxlength="80" required placeholder="e.g., HDFC Savings, Cash Wallet" class="lc-input" />
+            <input id="accName" type="text" maxlength="80" required placeholder="e.g., HDFC Savings, Regalia Card" class="lc-input" />
           </div>
           <div>
             <label for="accType" class="form-label">Account Type</label>
@@ -643,7 +813,24 @@
           </div>
         </div>
 
+        <!-- Bank Logo & Chart Line Color Picker -->
         <div class="subpanel">
+          <div class="subpanel__head">
+            <span class="subpanel__title">Bank Logo &amp; Chart Line Color</span>
+            <span class="form-hint">Auto-suggested from IFSC prefix</span>
+          </div>
+          <div id="accLogoPickerGrid" class="logo-picker-grid" role="group" aria-label="Choose bank logo"></div>
+          <div class="color-picker-row">
+            <div id="accColorSwatches" class="color-swatches" role="group" aria-label="Choose account color"></div>
+            <label class="color-custom-wrap" title="Pick a custom color">
+              <input id="accColorCustom" type="color" value="#3B82F6" aria-label="Custom account color" />
+              <span>Custom</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Standard Balance Mode (Savings / Current / Cash / UPI Wallet) -->
+        <div id="accStandardBalPanel" class="subpanel">
           <div class="subpanel__head">
             <span class="subpanel__title">Balance Input Mode</span>
             <div class="segmented">
@@ -658,10 +845,35 @@
           <p id="accBalanceFormulaHint" class="form-hint tabular-nums">Stored Opening Balance = ₹0</p>
         </div>
 
+        <!-- Credit Card Panel (Shown when Account Type is Credit Card) -->
+        <div id="accCreditCardPanel" class="subpanel is-hidden" hidden>
+          <div class="subpanel__head">
+            <span class="subpanel__title">Credit Card Details &amp; Limits</span>
+            <span class="form-hint">Max limit never inflates cash total</span>
+          </div>
+          <div class="form-grid-3">
+            <div>
+              <label for="accCardLast4" class="form-label form-label--sm">Card Last 4 Digits</label>
+              <input id="accCardLast4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="4821" class="lc-input lc-input--compact tabular-nums" />
+            </div>
+            <div>
+              <label for="accCreditLimit" class="form-label form-label--sm">Max Limit (₹)</label>
+              <input id="accCreditLimit" type="number" step="0.01" min="0" placeholder="100000" class="lc-input lc-input--compact tabular-nums" />
+            </div>
+            <div>
+              <label for="accCardUsed" class="form-label form-label--sm">Used Limit (₹)</label>
+              <input id="accCardUsed" type="number" step="0.01" min="0" placeholder="0" class="lc-input lc-input--compact tabular-nums" />
+            </div>
+          </div>
+          <p id="accCreditFormulaHint" class="form-hint tabular-nums">Available ₹0 • Stored Debt ₹0</p>
+          <p class="form-hint">Only the last 4 digits are saved &mdash; never enter full card number, expiry, or CVV.</p>
+        </div>
+
+        <!-- On-Demand Password-Gated Bank Details Vault -->
         <div class="subpanel">
           <div class="subpanel__head">
-            <span class="subpanel__title">Bank Details <span class="text-muted">(Optional)</span></span>
-            <span class="form-hint">Password required to view/edit later</span>
+            <span class="subpanel__title">Bank Details Vault <span class="text-muted">(Optional)</span></span>
+            <span class="form-hint">Fetched only after password check</span>
           </div>
 
           <div id="accBankLockedBox" class="bank-lock-box is-hidden" hidden>
@@ -672,7 +884,7 @@
               </svg>
               <div class="min-w-0">
                 <div id="accBankLockedHint" class="bank-lock-box__title truncate">Protected bank details</div>
-                <div class="bank-lock-box__sub">A/C No., IFSC &amp; Branch hidden</div>
+                <div class="bank-lock-box__sub">Not loaded into browser until unlocked</div>
               </div>
             </div>
             <button type="button" id="unlockEditBankDetailsBtn" class="btn btn--saffron-soft btn--sm">Confirm Password</button>
@@ -684,7 +896,7 @@
               <input id="accNumber" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="50100482914821" class="lc-input lc-input--compact tabular-nums" />
             </div>
             <div>
-              <label for="accIfsc" class="form-label form-label--sm">IFSC Code</label>
+              <label for="accIfsc" class="form-label form-label--sm">IFSC Code <span class="text-muted">(Auto-logo)</span></label>
               <input id="accIfsc" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="HDFC0000123" class="lc-input lc-input--compact lc-input--upper tabular-nums" />
             </div>
             <div>
@@ -692,6 +904,7 @@
               <input id="accBranch" type="text" maxlength="100" autocomplete="off" placeholder="Malad West" class="lc-input lc-input--compact" />
             </div>
           </div>
+          <p id="accBankVaultStatus" class="form-hint is-hidden" hidden></p>
         </div>
 
         <div class="modal-foot">
@@ -786,7 +999,7 @@
       <div class="modal-head">
         <div>
           <h3 id="bankDetailsModalTitle" class="modal-title modal-title--sm">Bank Details</h3>
-          <p id="bankDetailsAccSub" class="modal-desc">Locks automatically when closed</p>
+          <p id="bankDetailsAccSub" class="modal-desc">Cleared from memory when closed</p>
         </div>
         <button type="button" class="icon-btn" data-close-modal="bankDetailsModal" aria-label="Close dialog">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -808,7 +1021,7 @@
   <!-- Toast Notifications -->
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- Application Logic Module (cache-busted for GitHub Pages) -->
+  <!-- External Application Module -->
   <script type="module" src="./app.js"></script>
 </body>
 </html>
