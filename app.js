@@ -1,3 +1,18 @@
+/* ============================================================================
+   LedgerCloud — Complete Firebase Auth/Firestore Application Module
+   - Bank Details Vault (/accounts/{id}/secrets/details): bank accounts only
+     (hidden & never created on Credit Cards)
+   - Credit cards store only last 4 digits (cardLast4) + creditLimit
+   - All Accounts chip, hero balance dial & multi-line chart show BANKS & CASH
+     only — Credit Cards live in their own dedicated chart right after
+     Income vs Outflow, paired beside the 6-Month Cashflow 2x2 KPI panel
+   - Card spends still count accurately in In/Out, Category Donut, Cashflow
+     KPIs, and Transactions Ledger; Bank -> Card transfers count as bill pay
+   - Local bank logos (./assets/banks/*.svg) with CSP-safe inline fallbacks
+   - Rolling hero dial, shared 60fps spotlight swipe scrubbers, sticky
+     Today/Yesterday ledger headers, and Donut tail grouping
+   ============================================================================ */
+
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import {
   getAuth,
@@ -1785,7 +1800,7 @@ function renderCardChartLegend(data) {
   let html = `<button type="button" data-leg-card="all" class="legend-chip ${state.selectedCardId === 'all' && !state.pinnedCardLineId ? 'is-active' : ''}" style="border-color:rgba(251,113,133,0.42);color:#FDA4AF"><span class="legend-line-swatch" style="border-top-color:#FB7185"></span>Total Due</button>`;
   html += data.cardSeries.map(s => {
     const isActive = (state.selectedCardId === s.acc.id || state.pinnedCardLineId === s.acc.id || state.hoveredCardLineId === s.acc.id);
-    return `<button type="button" data-leg-card="${escapeHtml(s.acc.id)}" class="legend-chip ${isActive ? 'is-active' : ''}" style="${isActive ? `border-color:${s.color}` : ''}">${buildBankBadgeHtml(s.acc, 'bank-badge--sm')}<span class="legend-line-swatch legend-line-swatch--dashed" style="border-top-color:${s.color}"></span><span>${escapeHtml(s.acc.name)}</span></button>`;
+    return `<button type="button" data-leg-card="${escapeHtml(s.acc.id)}" class="legend-chip ${isActive ? 'is-active' : ''}" style="${isActive ? `border-color:${s.color}` : ''}">${buildBankBadgeHtml(s.acc, 'bank-badge--sm')}<span class="legend-line-swatch" style="border-top-color:${s.color}"></span><span>${escapeHtml(s.acc.name)}</span></button>`;
   }).join('');
 
   leg.innerHTML = html;
@@ -1957,7 +1972,7 @@ function renderCreditCardsChart(data) {
 
   const overlayPaths = overlaySplines.map(s =>
     `<g>
-      <path data-card-line="${escapeHtml(s.acc.id)}" d="${s.spline.path}" fill="none" stroke="${s.color}" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round" opacity="0.78"/>
+      <path data-card-line="${escapeHtml(s.acc.id)}" d="${s.spline.path}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linecap="round" opacity="0.78"/>
       <path data-card-hit="${escapeHtml(s.acc.id)}" d="${s.spline.path}" fill="none" stroke="transparent" stroke-width="14" style="cursor:pointer"/>
     </g>`
   ).join('');
