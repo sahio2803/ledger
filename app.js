@@ -2489,6 +2489,61 @@ function syncAccountTypePanels() {
   }
 }
 
+// function updateCardLimitLockUI() {
+//   const editId = document.getElementById('accEditId')?.value || '';
+//   const existing = editId ? state.accounts.find(a => a.id === editId) : null;
+//   const isExistingCard = Boolean(existing && isCreditCard(existing));
+//   const unlocked = !isExistingCard || state.unlockedCardLimitAccId === editId;
+//   setVisible(document.getElementById('accLimitLockedBox'), isExistingCard && !unlocked);
+//   setVisible(document.getElementById('accCreditLimitWrap'), unlocked);
+//   if (isExistingCard && !unlocked) {
+//     const valEl = document.getElementById('accLimitLockedVal');
+//     if (valEl) valEl.textContent = fmtINR(existing.creditLimit || 0);
+//   }
+// }
+
+/* Targeted T-005 Patch for app.js — drop into the corresponding functions */
+
+// 1. Replace updateCardLimitLockUI() + add updateCardCreditHints()
+function updateCardCreditHints() {
+  const editId = document.getElementById('accEditId')?.value || '';
+  const existing = editId ? state.accounts.find(a => a.id === editId) : null;
+  const isExistingCard = Boolean(existing && isCreditCard(existing));
+  const unlocked = !isExistingCard || state.unlockedCardLimitAccId === editId;
+
+  const unlockHint = document.getElementById('accLimitUnlockHint');
+  if (unlockHint) {
+    unlockHint.textContent = isExistingCard && !unlocked
+      ? 'Max Limit is locked. Click "Unlock Limit" and confirm your password to change it.'
+      : '';
+    setVisible(unlockHint, Boolean(isExistingCard && !unlocked));
+  }
+
+  const limitVal = unlocked
+    ? Math.max(0, Number(document.getElementById('accCreditLimit')?.value) || 0)
+    : Math.max(0, Number(existing?.creditLimit) || 0);
+  const rawUsed = document.getElementById('accCardUsed')?.value?.trim() ?? '';
+  const liveStats = existing ? computeCreditCardStats(existing) : null;
+  const usedVal = rawUsed !== ''
+    ? Math.max(0, Number(rawUsed) || 0)
+    : (liveStats ? liveStats.used : 0);
+  const availVal = Math.max(0, limitVal - usedVal);
+
+  const formulaHint = document.getElementById('accCreditFormulaHint');
+  if (formulaHint) {
+    formulaHint.textContent = `Available ${fmtINR(availVal)} • Stored Debt ${fmtINR(usedVal)}`;
+  }
+
+  const overpaidHint = document.getElementById('ccOverpaidHint');
+  if (overpaidHint) {
+    const overpaid = liveStats?.creditBalance > 0;
+    overpaidHint.textContent = overpaid
+      ? `Card currently has a credit/overpayment balance of +${fmtINR(liveStats.creditBalance)}. Entering a Used Limit will overwrite its opening balance.`
+      : '';
+    setVisible(overpaidHint, Boolean(overpaid));
+  }
+}
+
 function updateCardLimitLockUI() {
   const editId = document.getElementById('accEditId')?.value || '';
   const existing = editId ? state.accounts.find(a => a.id === editId) : null;
@@ -2500,7 +2555,18 @@ function updateCardLimitLockUI() {
     const valEl = document.getElementById('accLimitLockedVal');
     if (valEl) valEl.textContent = fmtINR(existing.creditLimit || 0);
   }
+  updateCardCreditHints();
 }
+
+// 2. Inside wireEvents(), bind live hint updates for credit card inputs
+document.getElementById('accCreditLimit')?.addEventListener('input', updateCardCreditHints);
+document.getElementById('accCardUsed')?.addEventListener('input', updateCardCreditHints);
+
+// 3. Inside accountForm submit, verify Credit Card edit persistence
+// - Blank accCardUsed preserves existing.openingBalance
+// - Non-blank accCardUsed sets openingBalance = -usedVal - st.net
+// - creditLimit uses unlocked value when state.unlockedCardLimitAccId === editId
+
 
 function renderTxCategoryGrid() {
   const g = document.getElementById('txCategoryGrid');
