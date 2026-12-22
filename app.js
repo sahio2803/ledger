@@ -4265,6 +4265,10 @@ function wireEvents() {
       updateCreditCardFormulaPreview();
     });
   });
+
+  // Transaction Modal Type Tabs & Smart Account Method Switching
+  document.querySelectorAll('.tx-type-tab').forEach(b => b.addEventListener('click', () => setTxModalType(b.dataset.txType)));
+  document.getElementById('txAccount').addEventListener('change', () => syncTxMethodForSelectedAccount(false));
   document.getElementById('txToAccount').addEventListener('change', updateTransferHintBox);
 
   document.getElementById('txForm').addEventListener('submit', async e => {
@@ -4449,6 +4453,11 @@ function wireEvents() {
           ifscCode: String(existing.ifscCode || '').trim().toUpperCase(),
           branch: String(existing.branch || '').trim(),
         };
+        performSave(legacySecrets, true);
+      });
+      return;
+    }
+
     if (changingExistingLimit && !isClientReauthFresh()) {
       requestPasswordConfirmation('Confirm your password to update this card\'s Max Limit.', () => performSave());
       return;
