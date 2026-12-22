@@ -1,6 +1,19 @@
 /* ============================================================================
 LedgerCloud — Complete Matte Obsidian + Saffron T2 Stylesheet
-Zero-build, GitHub Pages-ready CSS paired with index.html & app.js
+Zero external CSS build step required.
+Includes:
+
+Selection lock (inputs/textareas remain editable)
+
+Matte specular edge sheen on obsidian surfaces
+
+Adaptive horizontal scroll fade masks
+
+Bank logo badges + Credit Card utilization bars
+
+Rolling hero odometer dial + Multi-line & Spotlight swipe charts
+
+Sticky Today/Yesterday ledger date headers + calm row actions
 ============================================================================ */
 
 /* ----------------------------------------------------------------------------
@@ -42,6 +55,7 @@ color-scheme: dark;
 --radius-full: 999px;
 --shadow-card: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
 --shadow-hero: 0 10px 28px -14px rgba(0, 0, 0, 0.65);
+
 --z-header: 30;
 --z-modal: 50;
 --z-viewer: 54;
@@ -125,15 +139,17 @@ border-radius: var(--radius-full);
 .lc-card {
 background-color: var(--bg-surface);
 border: 1px solid var(--border-hairline);
+border-top-color: rgba(255, 255, 255, 0.08);
 border-radius: var(--radius-lg);
-box-shadow: var(--shadow-card);
+box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), var(--shadow-card);
 }
 
 .lc-hero-chart-card {
 background-color: var(--bg-hero);
 border: 1px solid rgba(148, 163, 184, 0.16);
+border-top-color: rgba(255, 255, 255, 0.1);
 border-radius: var(--radius-lg);
-box-shadow: var(--shadow-hero);
+box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), var(--shadow-hero);
 }
 .lc-input {
 width: 100%;
@@ -319,6 +335,23 @@ gap: 1.25rem;
 /* ----------------------------------------------------------------------------
 6. ACCOUNTS STRIP
 ---------------------------------------------------------------------------- */
+.scroll-fade-x {
+-webkit-mask-image: linear-gradient(to right, #000 0%, #000 100%);
+mask-image: linear-gradient(to right, #000 0%, #000 100%);
+}
+.scroll-fade-x.has-overflow-right {
+-webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 34px), transparent 100%);
+mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 34px), transparent 100%);
+}
+.scroll-fade-x.has-overflow-left {
+-webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
+mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
+}
+.scroll-fade-x.has-overflow-left.has-overflow-right {
+-webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 calc(100% - 34px), transparent 100%);
+mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 calc(100% - 34px), transparent 100%);
+}
+
 .accounts-strip { display: flex; align-items: stretch; gap: 0.65rem; overflow-x: auto; padding-bottom: 0.25rem; }
 .acc-chip {
 flex-shrink: 0;
@@ -326,6 +359,7 @@ min-width: 162px;
 text-align: left;
 background-color: var(--bg-surface);
 border: 1px solid var(--border-hairline);
+border-top-color: rgba(255, 255, 255, 0.075);
 border-radius: var(--radius-lg);
 padding: 0.75rem 0.9rem;
 cursor: pointer;
@@ -334,13 +368,22 @@ transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.1
 .acc-chip:hover { border-color: var(--border-strong); }
 .acc-chip.is-active { background-color: var(--bg-elevated); border-color: var(--saffron-500); box-shadow: 0 0 0 1px rgba(255, 153, 51, 0.45); }
 .acc-chip__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem; }
+.acc-chip__title-wrap { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
 .acc-chip__name { font-size: 0.76rem; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acc-chip__name--upper { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-.acc-chip.is-active .acc-chip__name { color: var(--saffron-400); }
+/* Harmonious active chip titles: white for custom-colored banks, Saffron only for All Accounts */
+.acc-chip.is-active .acc-chip__name { color: var(--text-strong); }
+.acc-chip--all.is-active .acc-chip__name { color: var(--saffron-400); }
 .acc-chip__type { font-size: 0.625rem; font-weight: 600; padding: 0.12rem 0.4rem; border-radius: 5px; background-color: var(--bg-canvas); color: var(--text-muted); flex-shrink: 0; }
 .acc-chip__bal-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .acc-chip__bal { font-size: 0.95rem; font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .acc-chip__mask { font-size: 0.65rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-muted); flex-shrink: 0; }
+
+.acc-chip__util { margin-top: 0.42rem; display: flex; flex-direction: column; gap: 0.22rem; }
+.acc-chip__util-track { height: 4px; width: 100%; border-radius: var(--radius-full); background-color: var(--bg-canvas); overflow: hidden; }
+.acc-chip__util-fill { height: 100%; border-radius: var(--radius-full); transition: width 0.2s ease; }
+.acc-chip__avail { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.64rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
 .acc-chip--add {
 flex-shrink: 0;
 min-width: 132px;
@@ -466,7 +509,6 @@ text-align: center;
 .balance-chart-container {
 position: relative;
 width: 100%;
-height: 232px;
 overflow: hidden;
 touch-action: pan-y;
 cursor: grab;
@@ -496,6 +538,8 @@ border-radius: var(--radius-md);
 .kpi-dot--expense { background-color: var(--rose-500); }
 .kpi-dot--net { background-color: var(--saffron-500); }
 .kpi-card__value { font-size: 1.35rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.kpi-card--rate { background-color: rgba(17, 22, 32, 0.72); }
+.kpi-card__value--rate { font-size: 1.25rem; color: var(--text-primary); }
 .kpi-card__sub { margin-top: 0.3rem; font-size: 0.7rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 /* ----------------------------------------------------------------------------
 10. ANALYTICS GRID (CATEGORY DONUT & TRANSACTIONS LEDGER)
@@ -524,6 +568,7 @@ border-radius: var(--radius-md);
 .cat-legend-row__name { font-size: 0.78rem; font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cat-legend-row__share { font-size: 0.68rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .cat-legend-row__amt { font-size: 0.78rem; font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+
 .budget-bar { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.25rem; }
 .budget-bar__meta { display: flex; align-items: center; justify-content: space-between; font-size: 0.65rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .budget-bar__track { height: 6px; width: 100%; border-radius: var(--radius-full); background-color: var(--bg-canvas); overflow: hidden; }
@@ -537,21 +582,62 @@ border-radius: var(--radius-md);
 .ledger-search { flex: 1; min-width: 0; }
 .filter-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.16rem 0.55rem; border-radius: var(--radius-full); font-size: 0.6875rem; font-weight: 600; background-color: rgba(255, 153, 51, 0.15); border: 1px solid rgba(255, 153, 51, 0.35); color: var(--saffron-400); }
 .filter-chip__clear { border: 0; background: transparent; padding: 0; color: inherit; font-size: 0.9rem; line-height: 1; cursor: pointer; }
-.filter-chip__clear:hover { color: #FFF; }
+.filter-chip__clear:hover { color: #FFFFFF; }
 .ledger-type-pills { display: flex; align-items: center; gap: 0.4rem; overflow-x: auto; margin-bottom: 0.75rem; padding-bottom: 0.15rem; }
 .ledger-type-btn { padding: 0.32rem 0.75rem; border-radius: 9px; border: 1px solid var(--border-hairline); background-color: var(--bg-canvas); color: var(--text-muted); font-size: 0.75rem; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease; }
 .ledger-type-btn:hover { color: var(--text-strong); }
 .ledger-type-btn.is-active { background-color: var(--saffron-500); border-color: var(--saffron-500); color: var(--text-on-accent); }
+
 .ledger-list { max-height: 460px; overflow-y: auto; padding-right: 0.25rem; }
+.ledger-date-group + .ledger-date-group { margin-top: 0.85rem; }
+.ledger-date-header {
+position: sticky;
+top: 0;
+z-index: 2;
+display: flex;
+align-items: center;
+justify-content: space-between;
+padding: 0.35rem 0.1rem 0.3rem;
+background-color: var(--bg-surface);
+border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+font-size: 0.68rem;
+font-weight: 700;
+text-transform: uppercase;
+letter-spacing: 0.05em;
+color: var(--text-muted);
+}
+.ledger-date-header__sum {
+font-weight: 600;
+text-transform: none;
+letter-spacing: 0;
+font-variant-numeric: tabular-nums;
+}
+
 .ledger-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); }
-.ledger-row:last-child { border-bottom: 0; }
+.ledger-date-group .ledger-row:last-child { border-bottom: 0; }
 .ledger-row__left { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
 .ledger-row__icon { width: 36px; height: 36px; border-radius: 11px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .ledger-row__title { font-size: 0.84rem; font-weight: 600; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ledger-row__meta { font-size: 0.7rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledger-row__meta { font-size: 0.7rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; flex-wrap: nowrap; }
 .ledger-row__notes { font-size: 0.68rem; color: var(--text-muted); margin-top: 0.12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ledger-row__right { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+.ledger-row__actions {
+display: inline-flex;
+align-items: center;
+gap: 0.15rem;
+opacity: 0.45;
+transition: opacity 0.16s ease;
+}
+.ledger-row:hover .ledger-row__actions,
+.ledger-row:focus-within .ledger-row__actions {
+opacity: 1;
+}
+@media (hover: none) {
+.ledger-row__actions { opacity: 0.68; }
+}
 .ledger-row__amount { font-size: 0.85rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 0.2rem; }
+.acc-dot-inline { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 0.28rem 0 0.12rem; vertical-align: middle; flex-shrink: 0; }
+
 .empty-box { border-radius: var(--radius-md); background-color: rgba(11, 14, 20, 0.75); border: 1px dashed var(--border-subtle); padding: 1.15rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.65rem; font-size: 0.76rem; color: var(--text-muted); }
 .ledger-empty { padding: 3rem 1rem; text-align: center; font-size: 0.78rem; color: var(--text-muted); }
 /* ----------------------------------------------------------------------------
@@ -602,6 +688,7 @@ border-radius: var(--radius-md);
 .tx-cat-btn__label { font-size: 0.7rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acc-manager-list { display: flex; flex-direction: column; gap: 0.5rem; }
 .acc-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding: 0.75rem; border-radius: var(--radius-md); background-color: var(--bg-canvas); border: 1px solid var(--border-hairline); }
+.acc-item__left { display: flex; align-items: center; gap: 0.7rem; min-width: 0; flex: 1; }
 .acc-item__title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
 .acc-item__name { font-size: 0.84rem; font-weight: 600; color: var(--text-strong); }
 .acc-item__mask { font-size: 0.65rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0.1rem 0.4rem; border-radius: 5px; background-color: var(--bg-surface); border: 1px solid var(--border-hairline); color: var(--text-secondary); }
@@ -636,28 +723,7 @@ border-radius: var(--radius-md);
 @media (min-width: 480px) {
 .tx-cat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-function openUnlockedBankDetailsModal(accId) {
-  const acc = state.accounts.find(a => a.id === accId); if (!acc) return;
-  state.viewingBankAccId = acc.id;
-  document.getElementById('bankDetailsModalTitle').textContent = `${acc.name} — Bank Details`;
-  const rows = [
-    { label: 'Account Number', value: acc.accountNumber || '', mono: true },
-    { label: 'IFSC Code', value: acc.ifscCode || '', mono: true },
-    { label: 'Branch', value: acc.branch || '', mono: false },
-  ];
-  const body = document.getElementById('bankDetailsBody');
-  const filledRows = rows.filter(r => r.value);
-  const copyAllBtn = filledRows.length > 1
-    ? `<button type="button" id="copyAllBankBtn" class="btn btn--saffron-soft btn--sm" style="width:100%">Copy All Details</button>`
-    : '';
-  body.innerHTML = rows.map((r, i) => `<div class="detail-row"><div class="min-w-0"><div class="detail-row__label">${escapeHtml(r.label)}</div><div class="detail-row__value ${r.value ? '' : 'is-empty'} ${r.mono ? 'is-mono' : ''}">${r.value ? escapeHtml(r.value) : 'Not added'}</div></div>${r.value ? `<button type="button" data-copy-idx="${i}" class="btn btn--surface btn--sm shrink-0">Copy</button>` : ''}</div>`).join('') + copyAllBtn;
-  body.querySelectorAll('[data-copy-idx]').forEach(b => b.addEventListener('click', () => { const r = rows[Number(b.dataset.copyIdx)]; if (r?.value) copyTextToClipboard(r.value, r.label); }));
-  document.getElementById('copyAllBankBtn')?.addEventListener('click', () => {
-    const summary = [`Account Name: ${acc.name}`, ...filledRows.map(r => `${r.label}: ${r.value}`)].join('\n');
-    copyTextToClipboard(summary, 'All bank details');
-  });
-  openModal('bankDetailsModal');
-}
+
 @media (min-width: 640px) {
 .topbar__inner { height: var(--header-h); padding: 0 1.5rem; flex-wrap: nowrap; gap: 0.75rem; }
 .topbar__brand { flex: 0 1 auto; }
@@ -677,7 +743,9 @@ function openUnlockedBankDetailsModal(accId) {
 .chart-card { padding: 1.25rem 1.4rem; }
 .hero-balance__value { font-size: 2.45rem; }
 .balance-chart-container { height: 248px; }
+.inout-chart-container { min-height: 248px; }
 .kpi-card__value { font-size: 1.5rem; }
+.kpi-card__value--rate { font-size: 1.38rem; }
 .donut-wrap { width: 224px; height: 224px; }
 .ledger-head__right { width: auto; }
 .ledger-search { width: 196px; }

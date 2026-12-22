@@ -1005,8 +1005,8 @@
           </div>
         </div>
 
-        <!-- Mobile-only top-right Sign Out -->
-        <button id="signOutBtnMobile" type="button" class="btn btn--surface btn--signout topbar__signout-mobile" title="Sign Out" aria-label="Sign Out">
+        <!-- Mobile-only top-right quiet ghost Sign Out -->
+        <button id="signOutBtnMobile" type="button" class="btn btn--ghost btn--signout topbar__signout-mobile" title="Sign Out" aria-label="Sign Out">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
             <polyline points="16 17 21 12 16 7" />
@@ -1041,7 +1041,7 @@
             <span>Log Entry</span>
           </button>
 
-          <button id="signOutBtn" type="button" class="btn btn--surface btn--signout topbar__signout-desktop" title="Sign Out" aria-label="Sign Out">
+          <button id="signOutBtn" type="button" class="btn btn--ghost btn--signout topbar__signout-desktop" title="Sign Out" aria-label="Sign Out">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
               <polyline points="16 17 21 12 16 7" />
@@ -1080,7 +1080,7 @@
           <span class="section-eyebrow">Accounts</span>
           <span id="inheritedContextHint" class="context-hint">Add an account to start logging</span>
         </div>
-        <div id="accountsStrip" class="accounts-strip hide-scrollbar"></div>
+        <div id="accountsStrip" class="accounts-strip hide-scrollbar scroll-fade-x"></div>
       </section>
 
       <!-- 2. Collapsible Smart SMS & Statement Import Drawer -->
@@ -1193,41 +1193,46 @@
       </section>
 
       <!-- 4. Period Cashflow KPI Strip -->
-      <section class="kpi-grid" aria-label="Period Summary">
-        <div class="lc-card kpi-card">
-          <div class="kpi-card__head">
-            <span id="kpiIncomeLabel" class="kpi-card__label">6-Month Income</span>
-            <span class="kpi-dot kpi-dot--income"></span>
-          </div>
-          <div id="kpiIncome" class="kpi-card__value text-income">₹0</div>
-          <p id="kpiIncomeSub" class="kpi-card__sub">0 credits in range</p>
+      <section aria-label="Period Summary">
+        <div class="section-head">
+          <span id="kpiSectionEyebrow" class="section-eyebrow">6-Month Cashflow</span>
         </div>
-
-        <div class="lc-card kpi-card">
-          <div class="kpi-card__head">
-            <span id="kpiSpendLabel" class="kpi-card__label">6-Month Spend</span>
-            <span class="kpi-dot kpi-dot--expense"></span>
+        <div class="kpi-grid">
+          <div class="lc-card kpi-card">
+            <div class="kpi-card__head">
+              <span id="kpiIncomeLabel" class="kpi-card__label">Income</span>
+              <span class="kpi-dot kpi-dot--income"></span>
+            </div>
+            <div id="kpiIncome" class="kpi-card__value text-income">₹0</div>
+            <p id="kpiIncomeSub" class="kpi-card__sub">0 credits in range</p>
           </div>
-          <div id="kpiSpend" class="kpi-card__value text-expense">₹0</div>
-          <p id="kpiSpendSub" class="kpi-card__sub">0 debits in range</p>
-        </div>
 
-        <div class="lc-card kpi-card">
-          <div class="kpi-card__head">
-            <span id="kpiNetLabel" class="kpi-card__label">6-Month Net Flow</span>
-            <span class="kpi-dot kpi-dot--net"></span>
+          <div class="lc-card kpi-card">
+            <div class="kpi-card__head">
+              <span id="kpiSpendLabel" class="kpi-card__label">Spend</span>
+              <span class="kpi-dot kpi-dot--expense"></span>
+            </div>
+            <div id="kpiSpend" class="kpi-card__value text-expense">₹0</div>
+            <p id="kpiSpendSub" class="kpi-card__sub">0 debits in range</p>
           </div>
-          <div id="kpiNet" class="kpi-card__value">₹0</div>
-          <p id="kpiNetSub" class="kpi-card__sub">Income minus spend</p>
-        </div>
 
-        <div class="lc-card kpi-card">
-          <div class="kpi-card__head">
-            <span class="kpi-card__label">Savings Rate</span>
-            <span id="kpiSavingsBadge" class="pill pill--neutral">&mdash;</span>
+          <div class="lc-card kpi-card">
+            <div class="kpi-card__head">
+              <span id="kpiNetLabel" class="kpi-card__label">Net Flow</span>
+              <span class="kpi-dot kpi-dot--net"></span>
+            </div>
+            <div id="kpiNet" class="kpi-card__value">₹0</div>
+            <p id="kpiNetSub" class="kpi-card__sub">Income minus spend</p>
           </div>
-          <div id="kpiSavingsRate" class="kpi-card__value">0%</div>
-          <p id="kpiSavingsSub" class="kpi-card__sub">Of period income</p>
+
+          <div class="lc-card kpi-card kpi-card--rate">
+            <div class="kpi-card__head">
+              <span class="kpi-card__label">Savings Rate</span>
+              <span id="kpiSavingsBadge" class="pill pill--neutral">&mdash;</span>
+            </div>
+            <div id="kpiSavingsRate" class="kpi-card__value kpi-card__value--rate">0%</div>
+            <p id="kpiSavingsSub" class="kpi-card__sub">Of period income</p>
+          </div>
         </div>
       </section>
 
