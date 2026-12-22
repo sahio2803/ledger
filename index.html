@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="LedgerCloud — Private multi-account personal finance ledger with reconciled balances, category donut insights, and monthly budgets." />
+  <meta name="description" content="LedgerCloud — Private multi-account personal finance ledger with reconciled balances, credit card tracking, category donut insights, and monthly budgets." />
   <meta name="theme-color" content="#0B0E14" />
   <meta name="referrer" content="no-referrer" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF9933'/%3E%3Cpath d='M6 22l7-7 5 5 8-10' fill='none' stroke='%23070A0F' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
@@ -121,12 +121,13 @@
     .auth-card {
       background: var(--bg-surface);
       border: 1px solid var(--border-hairline);
+      border-top-color: rgba(255, 255, 255, 0.08);
       border-radius: var(--radius-lg);
       padding: 1.25rem;
       display: flex;
       flex-direction: column;
       gap: 1rem;
-      box-shadow: var(--shadow-card);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), var(--shadow-card);
     }
     .auth-form {
       display: flex;
@@ -350,7 +351,7 @@
   <!-- ==================== PROTECTED DASHBOARD SHELL (Hidden until Authenticated) ==================== -->
   <div id="appShell" class="is-hidden" hidden>
 
-    <!-- Sticky Header (Spaced two-row layout on mobile, single row on tablet+) -->
+    <!-- Sticky Header -->
     <header class="topbar">
       <div class="topbar__inner">
         <div class="topbar__brand">
@@ -373,7 +374,7 @@
           </div>
         </div>
 
-        <!-- Mobile-only top-right Sign Out -->
+        <!-- Mobile-only top-right quiet ghost Sign Out -->
         <button id="signOutBtnMobile" type="button" class="btn btn--ghost btn--signout topbar__signout-mobile" title="Sign Out" aria-label="Sign Out">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -501,9 +502,9 @@
         </div>
       </section>
 
-      <!-- 3. Primary Charts Grid -->
-      <section class="charts-grid">
-        <!-- Hero Balance Trend Card (Center-Locked Swipe Scrubber + Rolling Dial) -->
+      <!-- 3. Row 1 Charts Grid: All Accounts (Banks & Cash) + Income vs Outflow -->
+      <section class="charts-grid" aria-label="Primary charts">
+        <!-- Hero Balance Trend Card (Banks & Cash Only in All Accounts mode) -->
         <div class="lc-hero-chart-card chart-card charts-grid__trend">
           <div class="hero-chart-topbar">
             <span id="reconcileSubLabel" class="reconcile-label">Opening ₹0 + Net ₹0</span>
@@ -540,7 +541,7 @@
           <div id="chartAccountLegend" class="chart-legend hide-scrollbar scroll-fade-x is-hidden" hidden aria-label="Account lines legend"></div>
         </div>
 
-        <!-- Income vs Outflow Bars (Center-Locked Swipe Scrubber) -->
+        <!-- Income vs Outflow Bars (Spotlight Center-Locked Swipe Scrubber) -->
         <div class="lc-card chart-card charts-grid__inout">
           <div class="inout-head">
             <div>
@@ -560,46 +561,122 @@
         </div>
       </section>
 
-      <!-- 4. Period Cashflow KPI Strip -->
-      <section aria-label="Period Summary">
-        <div class="section-head">
-          <span id="kpiSectionEyebrow" class="section-eyebrow">6-Month Cashflow</span>
+      <!-- 4. Row 2 Split: Dedicated Credit Cards Chart (7 cols) + 6-Month Cashflow KPIs (5 cols) -->
+      <section class="charts-grid" aria-label="Credit cards and period cashflow">
+        <!-- Dedicated Credit Cards Dues & Utilization Chart -->
+        <div id="cardChartSection" class="lc-card chart-card charts-grid__trend">
+          <div class="card-chart-head">
+            <div class="min-w-0">
+              <div class="donut-card__title-row">
+                <h2 class="card-title">Credit Cards</h2>
+                <span id="cardChartTopMeta" class="pill pill--range">Separate from bank cash</span>
+              </div>
+              <p id="cardChartSubText" class="card-subtitle">Tap a card chip to inspect CIBIL limit thresholds</p>
+            </div>
+            <div id="cardChartControls" class="card-chart-controls is-hidden" hidden>
+              <div id="cardScaleToggle" class="segmented is-hidden" hidden role="group" aria-label="Credit card chart scale">
+                <button type="button" data-cc-scale="fit" class="segmented__btn cc-scale-btn">Fit</button>
+                <button type="button" data-cc-scale="limit" class="segmented__btn cc-scale-btn is-active">Limit</button>
+              </div>
+              <select id="cardChartScopeSelect" aria-label="Credit card scope" class="lc-input lc-input--compact card-scope-select">
+                <option value="all">All cards</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Empty state when user has 0 credit cards -->
+          <div id="cardChartEmptyState" class="card-chart-empty">
+            <div class="card-chart-empty__icon">
+              <svg class="icon icon--lg text-saffron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="5" width="20" height="14" rx="2" />
+                <line x1="2" y1="10" x2="22" y2="10" />
+              </svg>
+            </div>
+            <div>
+              <p class="card-chart-empty__title">No credit cards added yet</p>
+              <p class="card-subtitle">Add a card to track dues, utilization, and bill payments without skewing your bank balance.</p>
+            </div>
+            <button id="cardChartAddBtn" type="button" class="btn btn--surface btn--sm">+ Add Credit Card</button>
+          </div>
+
+          <!-- Active Credit Cards Chart -->
+          <div id="cardChartLiveWrap" class="card-chart-live is-hidden" hidden>
+            <div class="card-due-hero">
+              <div class="card-due-hero__left">
+                <div class="card-due-hero__value-row">
+                  <span id="cardChartHeroDue" class="card-due-hero__value">₹0</span>
+                  <span id="cardChartHeroTag" class="card-due-tag">DUE</span>
+                </div>
+                <p id="cardChartHeroSub" class="card-due-hero__sub">Available credit limit</p>
+              </div>
+              <button id="cardChartPayBillBtn" type="button" class="btn btn--saffron-soft btn--sm is-hidden" hidden>Pay Bill</button>
+            </div>
+
+            <div id="cardChartUtilWrap" class="card-util-bar-wrap">
+              <div class="card-util-bar__meta">
+                <span id="cardChartUtilMeta">0% used</span>
+                <span id="cardChartUtilAvail">₹0 avail</span>
+              </div>
+              <div class="card-util-bar__track">
+                <div id="cardChartUtilFill" class="card-util-bar__fill budget-bar__fill--ok" style="width:0%"></div>
+              </div>
+            </div>
+
+            <div id="cardChartContainer" tabindex="0" role="slider"
+              aria-label="Credit card dues scrubber — swipe left or right, tap a period, or use arrow keys"
+              class="card-chart-container">
+              <svg id="cardChartSvg" class="chart-svg" role="img" aria-label="Credit Card Outstanding Dues Line Chart"></svg>
+            </div>
+
+            <div id="cardChartInspectWrap" class="chart-inspect-wrap is-hidden" hidden>
+              <div id="cardChartInspectBanner" class="chart-inspect-pill"></div>
+            </div>
+            <div id="cardChartLegend" class="chart-legend hide-scrollbar scroll-fade-x is-hidden" hidden aria-label="Credit card lines legend"></div>
+          </div>
         </div>
-        <div class="kpi-grid">
-          <div class="lc-card kpi-card">
-            <div class="kpi-card__head">
-              <span id="kpiIncomeLabel" class="kpi-card__label">Income</span>
-              <span class="kpi-dot kpi-dot--income"></span>
-            </div>
-            <div id="kpiIncome" class="kpi-card__value text-income">₹0</div>
-            <p id="kpiIncomeSub" class="kpi-card__sub">0 credits in range</p>
-          </div>
 
-          <div class="lc-card kpi-card">
-            <div class="kpi-card__head">
-              <span id="kpiSpendLabel" class="kpi-card__label">Spend</span>
-              <span class="kpi-dot kpi-dot--expense"></span>
-            </div>
-            <div id="kpiSpend" class="kpi-card__value text-expense">₹0</div>
-            <p id="kpiSpendSub" class="kpi-card__sub">0 debits in range</p>
+        <!-- 6-Month Cashflow 2x2 KPI Panel (paired beside Credit Cards chart) -->
+        <div class="charts-grid__inout cashflow-panel" aria-label="Period Summary">
+          <div class="cashflow-panel__head">
+            <span id="kpiSectionEyebrow" class="section-eyebrow">6-Month Cashflow</span>
+            <span class="context-hint">Banks &amp; cards combined</span>
           </div>
-
-          <div class="lc-card kpi-card">
-            <div class="kpi-card__head">
-              <span id="kpiNetLabel" class="kpi-card__label">Net Flow</span>
-              <span class="kpi-dot kpi-dot--net"></span>
+          <div class="kpi-grid">
+            <div class="lc-card kpi-card">
+              <div class="kpi-card__head">
+                <span id="kpiIncomeLabel" class="kpi-card__label">Income</span>
+                <span class="kpi-dot kpi-dot--income"></span>
+              </div>
+              <div id="kpiIncome" class="kpi-card__value text-income">₹0</div>
+              <p id="kpiIncomeSub" class="kpi-card__sub">0 credits in range</p>
             </div>
-            <div id="kpiNet" class="kpi-card__value">₹0</div>
-            <p id="kpiNetSub" class="kpi-card__sub">Income minus spend</p>
-          </div>
 
-          <div class="lc-card kpi-card kpi-card--rate">
-            <div class="kpi-card__head">
-              <span class="kpi-card__label">Savings Rate</span>
-              <span id="kpiSavingsBadge" class="pill pill--neutral">&mdash;</span>
+            <div class="lc-card kpi-card">
+              <div class="kpi-card__head">
+                <span id="kpiSpendLabel" class="kpi-card__label">Spend</span>
+                <span class="kpi-dot kpi-dot--expense"></span>
+              </div>
+              <div id="kpiSpend" class="kpi-card__value text-expense">₹0</div>
+              <p id="kpiSpendSub" class="kpi-card__sub">0 debits in range</p>
             </div>
-            <div id="kpiSavingsRate" class="kpi-card__value kpi-card__value--rate">0%</div>
-            <p id="kpiSavingsSub" class="kpi-card__sub">Of period income</p>
+
+            <div class="lc-card kpi-card">
+              <div class="kpi-card__head">
+                <span id="kpiNetLabel" class="kpi-card__label">Net Flow</span>
+                <span class="kpi-dot kpi-dot--net"></span>
+              </div>
+              <div id="kpiNet" class="kpi-card__value">₹0</div>
+              <p id="kpiNetSub" class="kpi-card__sub">Income minus spend</p>
+            </div>
+
+            <div class="lc-card kpi-card kpi-card--rate">
+              <div class="kpi-card__head">
+                <span class="kpi-card__label">Savings Rate</span>
+                <span id="kpiSavingsBadge" class="pill pill--neutral">&mdash;</span>
+              </div>
+              <div id="kpiSavingsRate" class="kpi-card__value kpi-card__value--rate">0%</div>
+              <p id="kpiSavingsSub" class="kpi-card__sub">Of period income</p>
+            </div>
           </div>
         </div>
       </section>
@@ -763,7 +840,7 @@
     <div class="lc-card modal-dialog modal-dialog--lg lc-scroll modal-stack">
       <div class="modal-head">
         <div>
-          <h3 id="accountsModalTitle" class="modal-title">Manage Bank Accounts &amp; Wallets</h3>
+          <h3 id="accountsModalTitle" class="modal-title">Manage Bank Accounts &amp; Cards</h3>
           <p class="modal-desc">Set true starting balances, bank logos, colors, or credit card limits.</p>
         </div>
         <button type="button" class="icon-btn" data-close-modal="accountsModal" aria-label="Close dialog">
@@ -816,8 +893,8 @@
         <!-- Bank Logo & Chart Line Color Picker -->
         <div class="subpanel">
           <div class="subpanel__head">
-            <span class="subpanel__title">Bank Logo &amp; Chart Line Color</span>
-            <span class="form-hint">Auto-suggested from IFSC prefix</span>
+            <span class="subpanel__title">Logo &amp; Chart Line Color</span>
+            <span id="accLogoHint" class="form-hint">Auto-suggested from IFSC prefix</span>
           </div>
           <div id="accLogoPickerGrid" class="logo-picker-grid" role="group" aria-label="Choose bank logo"></div>
           <div class="color-picker-row">
@@ -849,7 +926,7 @@
         <div id="accCreditCardPanel" class="subpanel is-hidden" hidden>
           <div class="subpanel__head">
             <span class="subpanel__title">Credit Card Details &amp; Limits</span>
-            <span class="form-hint">Max limit never inflates cash total</span>
+            <span class="form-hint">Tracked separately from All Accounts</span>
           </div>
           <div class="form-grid-3">
             <div>
@@ -858,19 +935,30 @@
             </div>
             <div>
               <label for="accCreditLimit" class="form-label form-label--sm">Max Limit (₹)</label>
-              <input id="accCreditLimit" type="number" step="0.01" min="0" placeholder="100000" class="lc-input lc-input--compact tabular-nums" />
+              <!-- Editable when adding a card, or after password unlock when editing -->
+              <div id="accCreditLimitWrap">
+                <input id="accCreditLimit" type="number" step="0.01" min="0" placeholder="100000" class="lc-input lc-input--compact tabular-nums" />
+                <p id="accLimitAddHint" class="form-hint cc-limit-note">Password required to edit later</p>
+              </div>
+              <!-- Password-locked state when editing an existing card -->
+              <div id="accLimitLockedBox" class="cc-limit-lock-box is-hidden" hidden>
+                <span id="accLimitLockedVal" class="cc-limit-lock-box__val tabular-nums">₹0</span>
+                <button type="button" id="unlockCardLimitBtn" class="btn btn--saffron-soft btn--sm cc-limit-lock-box__btn">Unlock Limit</button>
+              </div>
             </div>
             <div>
               <label for="accCardUsed" class="form-label form-label--sm">Used Limit (₹)</label>
               <input id="accCardUsed" type="number" step="0.01" min="0" placeholder="0" class="lc-input lc-input--compact tabular-nums" />
             </div>
           </div>
+          <p id="accLimitUnlockHint" class="form-hint is-hidden" hidden></p>
           <p id="accCreditFormulaHint" class="form-hint tabular-nums">Available ₹0 • Stored Debt ₹0</p>
+          <p id="ccOverpaidHint" class="hint-box is-hidden" hidden></p>
           <p class="form-hint">Only the last 4 digits are saved &mdash; never enter full card number, expiry, or CVV.</p>
         </div>
 
-        <!-- On-Demand Password-Gated Bank Details Vault -->
-        <div class="subpanel">
+        <!-- On-Demand Password-Gated Bank Details Vault (Hidden for Credit Cards) -->
+        <div id="accBankVaultPanel" class="subpanel">
           <div class="subpanel__head">
             <span class="subpanel__title">Bank Details Vault <span class="text-muted">(Optional)</span></span>
             <span class="form-hint">Fetched only after password check</span>
