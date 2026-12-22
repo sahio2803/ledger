@@ -121,12 +121,13 @@
     .auth-card {
       background: var(--bg-surface);
       border: 1px solid var(--border-hairline);
+      border-top-color: rgba(255, 255, 255, 0.08);
       border-radius: var(--radius-lg);
       padding: 1.25rem;
       display: flex;
       flex-direction: column;
       gap: 1rem;
-      box-shadow: var(--shadow-card);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), var(--shadow-card);
     }
     .auth-form {
       display: flex;
@@ -373,7 +374,7 @@
           </div>
         </div>
 
-        <!-- Mobile-only top-right Sign Out -->
+        <!-- Mobile-only top-right quiet ghost Sign Out -->
         <button id="signOutBtnMobile" type="button" class="btn btn--ghost btn--signout topbar__signout-mobile" title="Sign Out" aria-label="Sign Out">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -503,7 +504,7 @@
 
       <!-- 3. Primary Charts Grid -->
       <section class="charts-grid">
-        <!-- Hero Balance Trend Card (Center-Locked Swipe Scrubber + Rolling Dial) -->
+        <!-- Hero Balance Trend Card (Center-Locked Multi-Line Swipe Scrubber + Rolling Dial) -->
         <div class="lc-hero-chart-card chart-card charts-grid__trend">
           <div class="hero-chart-topbar">
             <span id="reconcileSubLabel" class="reconcile-label">Opening ₹0 + Net ₹0</span>
@@ -540,7 +541,7 @@
           <div id="chartAccountLegend" class="chart-legend hide-scrollbar scroll-fade-x is-hidden" hidden aria-label="Account lines legend"></div>
         </div>
 
-        <!-- Income vs Outflow Bars (Center-Locked Swipe Scrubber) -->
+        <!-- Income vs Outflow Bars (Spotlight Center-Locked Swipe Scrubber) -->
         <div class="lc-card chart-card charts-grid__inout">
           <div class="inout-head">
             <div>
