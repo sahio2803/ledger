@@ -21,6 +21,7 @@ import {
   getFirestore,
   collection,
   doc,
+  getDoc,
   setDoc,
   deleteDoc,
   onSnapshot,
@@ -127,22 +128,116 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// Formats an account number strictly as xxx1234 (or xxxx if <= 4 chars)
 function maskAccountNumber(raw) {
   const clean = String(raw ?? '').replace(/[\s-]+/g, '').trim();
   if (!clean) return '';
   return clean.length <= 4 ? 'xxxx' : `xxx${clean.slice(-4)}`;
 }
 
-function formatAccountDisplayName(acc) {
-  if (!acc) return 'Account';
-  const masked = maskAccountNumber(acc.accountNumber);
-  return masked ? `${acc.name} (${masked})` : acc.name;
+function isCreditCard(acc) {
+  return acc?.type === 'Credit Card';
 }
 
-function hasSensitiveBankDetails(acc) {
+// Detects legacy inline secrets stored directly on older account documents
+function hasLegacyInlineSecrets(acc) {
   return Boolean(acc && (acc.accountNumber || acc.ifscCode || acc.branch));
 }
 
+// Detects whether an account has bank details either in the vault or legacy doc
+function hasAnyBankDetails(acc) {
+  return Boolean(acc && (acc.hasSecrets || hasLegacyInlineSecrets(acc)));
+}
+
+function getCardMaskText(acc) {
+  if (!acc) return '';
+  if (isCreditCard(acc) && acc.cardLast4 && /^[0-9]{4}$/.test(String(acc.cardLast4))) {
+    return `•••• ${acc.cardLast4}`;
+  }
+  if (acc.maskedAccountNumber) return String(acc.maskedAccountNumber);
+  return maskAccountNumber(acc.accountNumber);
+}
+
+function getAccountLogoKey(acc) {
+  if (acc?.bankLogo && BANK_LOGO_MAP[acc.bankLogo]) return acc.bankLogo;
+  const ifscPrefix = String(acc?.ifscCode || '').trim().toUpperCase().slice(0, 4);
+  if (IFSC_BANK_MAP[ifscPrefix]) return IFSC_BANK_MAP[ifscPrefix].logo;
+  if (isCreditCard(acc)) return 'card';
+  if (acc?.type === 'Cash') return 'cash';
+  return 'none';
+}
+
+function getAccountColor(acc, idx = 0) {
+  if (acc?.color && /^#[0-9A-Fa-f]{6}$/.test(acc.color)) return acc.color;
+  const logoKey = getAccountLogoKey(acc);
+  if (logoKey !== 'none' && BANK_LOGO_MAP[logoKey]) return BANK_LOGO_MAP[logoKey].defaultColor;
+  return DEFAULT_SERIES_COLORS[idx % DEFAULT_SERIES_COLORS.length];
+}
+
+function computeCreditCardStats(acc, liveStats) {
+  const limit = Math.max(0, Number(acc?.creditLimit) || 0);
+  const current = Number(liveStats?.current) || 0;
+  const used = Math.max(0, -current);
+  const overpaid = current > 0 ? current : 0;
+  const available = Math.max(0, limit + current);
+  const rawPct = limit > 0 ? Math.round((used / limit) * 100) : 0;
+  const utilPct = Math.min(100, rawPct);
+  return { limit, used, overpaid, available, rawPct, utilPct };
+}
+
+function buildInlineLogoFallback(logoKey, color) {
+  if (logoKey === 'cash') {
+    return `<svg class="icon icon--xs" style="color:${escapeHtml(color)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>`;
+  }
+  if (logoKey === 'card') {
+    return `<svg class="icon icon--xs" style="color:${escapeHtml(color)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`;
+  }
+  if (logoKey === 'none' || !BANK_LOGO_MAP[logoKey]) {
+    return `<svg class="icon icon--xs" style="color:${escapeHtml(color)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 21h18M4 10h16M5 6l7-3 7 3M6 10v7M10 10v7M14 10v7M18 10v7"/></svg>`;
+  }
+  const abbr = BANK_LOGO_MAP[logoKey].abbr;
+  return `<span style="color:${escapeHtml(color)}">${escapeHtml(abbr)}</span>`;
+}
+
+// Renders local ./assets/banks/*.svg with automatic CSP-safe inline SVG/monogram fallback
+function renderBankBadgeHtml(logoKey, color, sizeMod = '') {
+  const safeKey = BANK_LOGO_MAP[logoKey] ? logoKey : 'none';
+  const meta = BANK_LOGO_MAP[safeKey];
+  const safeColor = /^#[0-9A-Fa-f]{6}$/.test(String(color || '')) ? color : meta.defaultColor;
+  const cls = `bank-badge${sizeMod ? ` bank-badge--${sizeMod}` : ''}`;
+  const fallbackMarkup = buildInlineLogoFallback(safeKey, safeColor);
+
+  if (!meta.src) {
+    return `<span class="${cls}" style="background:${safeColor}1e;border-color:${safeColor}44;"><span class="bank-badge__fallback">${fallbackMarkup}</span></span>`;
+  }
+
+  return `<span class="${cls}" style="background:${safeColor}1e;border-color:${safeColor}44;"><img class="bank-badge__img" src="${escapeHtml(meta.src)}" alt="" data-bank-logo-img="1" /><span class="bank-badge__fallback is-hidden" hidden>${fallbackMarkup}</span></span>`;
+}
+
+// Attach CSP-safe JS error listeners (no inline onerror attributes)
+function bindBankLogoFallbacks(rootEl) {
+  if (!rootEl) return;
+  rootEl.querySelectorAll('img[data-bank-logo-img]').forEach(img => {
+    const triggerFallback = () => {
+      img.classList.add('is-hidden');
+      img.setAttribute('hidden', '');
+      const fb = img.nextElementSibling;
+      if (fb) setVisible(fb, true);
+    };
+    if (img.dataset.fbBound) return;
+    img.dataset.fbBound = '1';
+    img.addEventListener('error', triggerFallback, { once: true });
+    if (img.complete && img.naturalWidth === 0) triggerFallback();
+  });
+}
+
+function formatAccountDisplayName(acc) {
+  if (!acc) return 'Account';
+  const mask = getCardMaskText(acc);
+  return mask ? `${acc.name} (${mask})` : acc.name;
+}
+
+// Modern clipboard API with safe mobile/iframe fallback
 async function copyTextToClipboard(text, label = 'Copied') {
   const value = String(text ?? '');
   try {
@@ -152,15 +247,18 @@ async function copyTextToClipboard(text, label = 'Copied') {
       return;
     }
   } catch (_) {}
+
   const ta = document.createElement('textarea');
   ta.value = value;
   ta.setAttribute('readonly', '');
-  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;font-size:16px;';
   document.body.appendChild(ta);
   ta.select();
+  ta.setSelectionRange(0, value.length);
   try {
-    document.execCommand('copy');
-    showToast(`${label} copied.`);
+    const ok = document.execCommand('copy');
+    if (ok) showToast(`${label} copied.`);
+    else showToast('Could not copy to clipboard.', 'error');
   } catch (_) {
     showToast('Could not copy to clipboard.', 'error');
   } finally {
@@ -280,13 +378,14 @@ function setHeroDialValue(formattedText, animate = true) {
 
 /* ============================================================================
    3. APPLICATION STATE
-   ============================================================================ */
+   ---------------------------------------------------------------------------- */
 const state = {
   firebaseReady: false,
   db: null,
   auth: null,
   user: null,
   ledgerId: '',
+  lastReauthMs: 0,
   unsubscribers: [],
   authUnsub: null,
   accountsLoaded: false,
@@ -305,6 +404,10 @@ const state = {
   txModalType: 'expense',
   txModalCategory: 'dining',
   accBalanceMode: 'opening',
+  accSelectedColor: '#3B82F6',
+  accSelectedLogo: 'none',
+  accColorTouched: false,
+  accLogoTouched: false,
   pendingDeleteAccId: null,
   pendingDeleteTxId: null,
   unlockedEditAccId: null,
@@ -377,6 +480,10 @@ function mapFirebaseAuthError(err) {
   }
 }
 
+function isClientReauthFresh() {
+  return state.lastReauthMs > 0 && (Date.now() - state.lastReauthMs) < REAUTH_FRESH_WINDOW_MS;
+}
+
 function initFirebaseApp() {
   try {
     const app = getApps().length ? getApps()[0] : initializeApp(MANUAL_FIREBASE_CONFIG);
@@ -399,6 +506,14 @@ function initFirebaseApp() {
         return;
       }
       state.user = user;
+      if (!state.lastReauthMs) {
+        try {
+          const tokenRes = await user.getIdTokenResult(false);
+          const authMs = Date.parse(tokenRes.authTime);
+          if (!isNaN(authMs)) state.lastReauthMs = authMs;
+        } catch (_) {}
+      }
+
       const email = (user.email || '').toLowerCase();
       state.ledgerId = email.endsWith(`@${LEDGER_EMAIL_DOMAIN}`)
         ? email.slice(0, -(LEDGER_EMAIL_DOMAIN.length + 1))
@@ -426,6 +541,7 @@ function handleLoggedOutState() {
   if (state.snapAnimId) { cancelAnimationFrame(state.snapAnimId); state.snapAnimId = null; }
   state.user = null;
   state.ledgerId = '';
+  state.lastReauthMs = 0;
   state.accountsLoaded = false;
   state.accounts = [];
   state.transactions = [];
@@ -505,6 +621,7 @@ async function handleAuthSubmit(e) {
 
   try {
     await signInWithEmailAndPassword(state.auth, parsed.email, password);
+    state.lastReauthMs = Date.now();
     showToast(`Signed in as ${parsed.id}.`);
   } catch (err) {
     showAuthError(mapFirebaseAuthError(err));
@@ -553,13 +670,24 @@ async function commitChunkedOps(ops) {
   }
 }
 
-async function saveAccount(acc) {
-  if (!state.user || !state.db) return;
+async function commitChunkedOps(ops) {
+  for (let i = 0; i < ops.length; i += 450) {
+    const batch = writeBatch(state.db);
+    ops.slice(i, i + 450).forEach(fn => fn(batch));
+    await batch.commit();
+  }
+}
+
+function buildSafeAccountPayload(acc, existing, maskedAccountNumber, hasSecrets) {
   const payload = {
     name: acc.name,
     type: acc.type,
     openingBalance: Number(acc.openingBalance) || 0,
-    createdAt: Number.isInteger(acc.createdAt) ? acc.createdAt : Date.now(),
+    createdAt: Number.isInteger(acc.createdAt) ? acc.createdAt : (existing?.createdAt || Date.now()),
+    color: /^#[0-9A-Fa-f]{6}$/.test(String(acc.color || '')) ? acc.color : '#3B82F6',
+    bankLogo: BANK_LOGO_MAP[acc.bankLogo] ? acc.bankLogo : 'none',
+    maskedAccountNumber: maskedAccountNumber || '',
+    hasSecrets: Boolean(hasSecrets),
   };
   const acNo = String(acc.accountNumber ?? '').trim();
   const ifsc = String(acc.ifscCode ?? '').trim().toUpperCase();
@@ -819,6 +947,10 @@ function computeAnalytics() {
     openingBalance,
     totalAllTimeNet,
     currentBalance: openingBalance + totalAllTimeNet,
+    bankTotalCurrent,
+    cardDueTotal,
+    cardCount,
+    accountSeries,
     periodIncome,
     periodSpend,
     periodIncomeCount,
@@ -885,10 +1017,32 @@ function renderAccountsStrip() {
           <span class="acc-chip__name">${escapeHtml(acc.name)}</span>
           <span class="acc-chip__type">${escapeHtml(acc.type || 'Bank')}</span>
         </div>
+        ${cc.limit > 0 ? `
+          <div class="acc-chip__util">
+            <div class="acc-chip__util-track"><div class="acc-chip__util-fill ${fillClass}" style="width:${cc.utilPct}%"></div></div>
+            <div class="acc-chip__avail"><span>${cc.rawPct}% used</span><span>${fmtINR(cc.available, true)} avail</span></div>
+          </div>
+        ` : `<div class="acc-chip__avail" style="margin-top:0.25rem;"><span>Used balance</span><span>No limit set</span></div>`}
+      `;
+    } else {
+      bodyHtml = `
         <div class="acc-chip__bal-row">
           <span class="acc-chip__bal">${fmtINR(st.current)}</span>
           ${m ? `<span class="acc-chip__mask">${escapeHtml(m)}</span>` : ''}
         </div>
+      `;
+    }
+
+    html += `
+      <button type="button" data-acc-chip="${escapeHtml(acc.id)}" class="acc-chip ${active ? 'is-active' : ''}" style="${borderStyle}">
+        <div class="acc-chip__head">
+          <div class="acc-chip__title-wrap">
+            ${badgeHtml}
+            <span class="acc-chip__name">${escapeHtml(acc.name)}</span>
+          </div>
+          <span class="acc-chip__type">${escapeHtml(isCreditCard(acc) ? 'Card' : (acc.type || 'Bank'))}</span>
+        </div>
+        ${bodyHtml}
       </button>
     `;
   });
@@ -908,6 +1062,10 @@ function renderAccountsStrip() {
       state.selectedAccountId = btn.dataset.accChip;
       state.lastScrubIdx = -1;
       state.pinnedScrubIdx = null;
+      state.inOutPinnedIdx = null;
+      state.inOutLastScrubIdx = -1;
+      state.pinnedChartAccId = null;
+      state.hoveredChartAccId = null;
       renderAll();
     });
   });
@@ -1318,11 +1476,21 @@ function renderInOutBarChart(data) {
   const svg = document.getElementById('inOutChartSvg');
   const buckets = data.buckets;
 
+  if (state.inOutSnapAnimId) {
+    cancelAnimationFrame(state.inOutSnapAnimId);
+    state.inOutSnapAnimId = null;
+  }
+
   const W = Math.max(280, Math.round(container.clientWidth || 420));
-  const H = Math.max(216, Math.round(container.clientHeight || 240));
-  const pad = { top: 18, right: 10, bottom: 28, left: 48 };
-  const plotW = W - pad.left - pad.right;
+  const H = Math.max(224, Math.round(container.clientHeight || 244));
+  const pad = { top: 20, bottom: 50, left: 48 };
   const plotH = H - pad.top - pad.bottom;
+  const centerX = W / 2;
+  const spacing = Math.max(70, Math.min(104, W / 4.2));
+  const axisY = H - 17;
+  const capW = W < 400 ? 44 : 52;
+  const bw = Math.max(10, Math.min(18, spacing * 0.24));
+  const gap = 4;
 
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
@@ -1360,6 +1528,27 @@ function renderInOutBarChart(data) {
     g.addEventListener('mouseenter', fn);
     g.addEventListener('click', fn);
   });
+
+  if (state.inOutLastScrubIdx !== idx || forceReadout) {
+    state.inOutLastScrubIdx = idx;
+    const ag = document.getElementById('ioActivePillGroup');
+    const ar = document.getElementById('ioActivePillRect');
+    const at = document.getElementById('ioActivePillText');
+    if (ag && ar && at) {
+      ag.setAttribute('transform', `translate(${m.centerX}, ${m.axisY})`);
+      ar.setAttribute('x', (-pillW / 2).toFixed(1));
+      ar.setAttribute('width', pillW.toFixed(1));
+      at.textContent = b.shortLabel;
+    }
+
+    const net = b.income - b.spend;
+    const ro = document.getElementById('inOutHoverReadout');
+    if (ro) {
+      ro.innerHTML = `<strong>${escapeHtml(b.label)}:</strong> <span class="text-income">In ${fmtINR(b.income)}</span> &bull; <span class="text-expense">Out ${fmtINR(b.spend)}</span> <span class="${net >= 0 ? 'text-income' : 'text-expense'}">(${net >= 0 ? '+' : ''}${fmtINR(net, true)})</span>`;
+    }
+    c.setAttribute('aria-valuenow', String(idx));
+    c.setAttribute('aria-valuetext', `${b.label}: In ${fmtINR(b.income)}, Out ${fmtINR(b.spend)}`);
+  }
 }
 
 /* ---------- CATEGORY SPENDS DONUT ---------- */
@@ -1555,9 +1744,11 @@ function requestPasswordConfirmation(sub, cb) {
   openModal('confirmPasswordModal');
 }
 
-function openUnlockedBankDetailsModal(accId) {
+// Fetches /secrets/details on demand AFTER password re-authentication, then displays with Copy buttons
+async function openUnlockedBankDetailsModal(accId) {
   const acc = state.accounts.find(a => a.id === accId);
   if (!acc) return;
+
   state.viewingBankAccId = acc.id;
   document.getElementById('bankDetailsModalTitle').textContent = `${acc.name} — Bank Details`;
 
@@ -1587,7 +1778,6 @@ function openUnlockedBankDetailsModal(accId) {
       const r = rows[Number(b.dataset.copyIdx)];
       if (r?.value) copyTextToClipboard(r.value, r.label);
     });
-  });
 
   document.getElementById('copyAllBankDetailsBtn')?.addEventListener('click', () => {
     const summary = [
@@ -1600,6 +1790,7 @@ function openUnlockedBankDetailsModal(accId) {
   openModal('bankDetailsModal');
 }
 
+/* ---------- TRANSACTION MODAL ---------- */
 function renderTxCategoryGrid() {
   const g = document.getElementById('txCategoryGrid');
   const allowed = CATEGORIES.filter(c => c.type === (state.txModalType === 'income' ? 'income' : 'expense'));
@@ -1739,8 +1930,8 @@ function populateAccountEditForm(acc, unlocked = false) {
   setVisible(document.getElementById('resetAccFormBtn'), true);
   document.getElementById('accBalanceInput').value = state.accBalanceMode === 'current' ? st.current : st.opening;
   state.unlockedEditAccId = unlocked ? acc.id : null;
-  syncBankDetailsEditLockUI(acc);
-  updateAccountBalanceFormulaPreview();
+  syncBankDetailsEditLockUI(acc, unlockedSecrets);
+  syncAccountTypePanels();
 }
 
 function resetAccountForm() {
@@ -1749,8 +1940,14 @@ function resetAccountForm() {
   document.getElementById('accFormHeading').textContent = 'Add New Account';
   document.getElementById('accSubmitBtn').textContent = 'Add Account';
   setVisible(document.getElementById('resetAccFormBtn'), false);
+  state.accSelectedColor = ACCOUNT_COLORS[state.accounts.length % ACCOUNT_COLORS.length] || '#3B82F6';
+  state.accSelectedLogo = 'none';
+  state.accColorTouched = false;
+  state.accLogoTouched = false;
   syncBankDetailsEditLockUI(null);
   setAccBalanceMode('opening');
+  renderAccountLogoAndColorPickers();
+  syncAccountTypePanels();
 }
 
 function renderAccountsManagerList() {
@@ -1765,6 +1962,7 @@ function renderAccountsManagerList() {
     const m = maskAccountNumber(acc.accountNumber);
     return `<div class="acc-item"><div class="min-w-0"><div class="acc-item__title-row"><span class="acc-item__name">${escapeHtml(acc.name)}</span><span class="acc-chip__type">${escapeHtml(acc.type || 'Bank')}</span>${m ? `<span class="acc-item__mask">${escapeHtml(m)}</span>` : ''}</div><div class="acc-item__sub">Live: <strong>${fmtINR(st.current)}</strong> &bull; Opening: ${fmtINR(st.opening)}</div></div><div class="acc-item__actions">${hasSensitiveBankDetails(acc) ? `<button type="button" data-view-bank="${escapeHtml(acc.id)}" class="btn btn--saffron-soft btn--sm">Details</button>` : ''}<button type="button" data-edit-acc="${escapeHtml(acc.id)}" class="btn btn--surface btn--sm">Edit</button><button type="button" data-del-acc="${escapeHtml(acc.id)}" class="btn btn--danger-soft btn--sm">Remove</button></div></div>`;
   }).join('');
+  bindBankLogoFallbacks(list);
 
   list.querySelectorAll('[data-view-bank]').forEach(b => b.addEventListener('click', () => {
     const a = state.accounts.find(x => x.id === b.dataset.viewBank);
@@ -2000,6 +2198,10 @@ function wireEvents() {
     state.selectedAccountId = e.target.value;
     state.lastScrubIdx = -1;
     state.pinnedScrubIdx = null;
+    state.inOutPinnedIdx = null;
+    state.inOutLastScrubIdx = -1;
+    state.pinnedChartAccId = null;
+    state.hoveredChartAccId = null;
     renderAll();
   });
 
@@ -2008,6 +2210,8 @@ function wireEvents() {
       state.granularity = b.dataset.granularity;
       state.lastScrubIdx = -1;
       state.pinnedScrubIdx = null;
+      state.inOutPinnedIdx = null;
+      state.inOutLastScrubIdx = -1;
       renderAll();
     });
   });
@@ -2274,12 +2478,14 @@ function wireEvents() {
     }
   });
 
+  // Jump from Unlocked Viewer directly into Unlocked Edit Mode
   document.getElementById('bankDetailsEditBtn').addEventListener('click', () => {
     const a = state.accounts.find(x => x.id === state.viewingBankAccId);
     closeModal('bankDetailsModal');
     if (a) populateAccountEditForm(a, true);
   });
 
+  // Unlock Bank Details Inside Edit Account Form (fetches /secrets/details on demand)
   document.getElementById('unlockEditBankDetailsBtn').addEventListener('click', () => {
     const a = state.accounts.find(x => x.id === document.getElementById('accEditId').value);
     if (a) {
@@ -2336,12 +2542,28 @@ function wireEvents() {
       showToast('Transaction deleted.');
     } catch (err) {
       showToast(`Delete failed: ${err?.message || 'Try again.'}`, 'error');
+    } finally {
+      btn.disabled = false;
     }
   });
 
   // Account Form & Safe Delete
   document.querySelectorAll('.bal-mode-btn').forEach(b => b.addEventListener('click', () => setAccBalanceMode(b.dataset.balMode)));
   document.getElementById('accBalanceInput').addEventListener('input', updateAccountBalanceFormulaPreview);
+  document.getElementById('accType').addEventListener('change', syncAccountTypePanels);
+  document.getElementById('accCreditLimit').addEventListener('input', updateCreditCardFormulaPreview);
+  document.getElementById('accCardUsed').addEventListener('input', updateCreditCardFormulaPreview);
+  document.getElementById('accCardLast4').addEventListener('input', e => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+  });
+  document.getElementById('accColorCustom').addEventListener('input', e => {
+    state.accSelectedColor = e.target.value;
+    state.accColorTouched = true;
+    renderAccountLogoAndColorPickers();
+  });
+  document.getElementById('accIfsc').addEventListener('input', e => {
+    maybeAutoSuggestFromIfsc(e.target.value);
+  });
   document.getElementById('resetAccFormBtn').addEventListener('click', resetAccountForm);
 
   document.getElementById('accountForm').addEventListener('submit', async e => {
@@ -2379,6 +2601,13 @@ function wireEvents() {
     } catch (err) {
       showToast(`Account save failed: ${err?.message || 'Try again.'}`, 'error');
     }
+
+    if (writingNewOrChangedSecret && !isClientReauthFresh()) {
+      requestPasswordConfirmation('Confirm your password to save bank details to the secure vault.', () => performSave());
+      return;
+    }
+
+    await performSave();
   });
 
   document.getElementById('cancelDeleteAccBtn').addEventListener('click', () => {
@@ -2400,6 +2629,7 @@ function wireEvents() {
     } catch (err) {
       showToast(`Could not remove account: ${err?.message || 'Try again.'}`, 'error');
     }
+    await runDelete();
   });
 
   // Budgets Form
@@ -2423,4 +2653,10 @@ function wireEvents() {
 window.addEventListener('load', () => {
   wireEvents();
   initFirebaseApp();
-});
+}
+
+if (document.readyState === 'complete') {
+  bootApp();
+} else {
+  window.addEventListener('load', bootApp);
+}
