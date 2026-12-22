@@ -13,6 +13,10 @@
      Today/Yesterday ledger headers, and Donut tail grouping
    ============================================================================ */
 
+
+
+
+
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import {
   getAuth,
@@ -3284,9 +3288,18 @@ function wireEvents() {
 }
 
 function bootApp() {
-  wireEvents();
-  initFirebaseApp();
+  try {
+    wireEvents();
+    initFirebaseApp();
+  } catch (err) {
+    console.error('LedgerCloud boot error:', err);
+    setAuthConnectionStatus(false, 'Boot Error');
+    showAuthError(`Startup failed: ${err?.message || 'Check browser console.'}`);
+  }
 }
 
-if (document.readyState === 'complete') bootApp();
-else window.addEventListener('load', bootApp);
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootApp);
+} else {
+  bootApp();
+}
