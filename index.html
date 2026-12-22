@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="LedgerCloud — Private multi-account personal finance ledger with reconciled balances, credit card tracking, category donut insights, and monthly budgets." />
+  <meta name="description" content="LedgerCloud — Private multi-account personal finance ledger with reconciled balances, credit card limits, category donut insights, and monthly budgets." />
   <meta name="theme-color" content="#0B0E14" />
   <meta name="referrer" content="no-referrer" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF9933'/%3E%3Cpath d='M6 22l7-7 5 5 8-10' fill='none' stroke='%23070A0F' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-  <!-- Core Inline CSS: Login Gate & Essential Base (instant first paint) -->
+  <!-- Instant First-Paint Core Login Gate & Selection Lock CSS -->
   <style>
     :root {
       color-scheme: dark;
@@ -24,6 +24,7 @@
       --bg-input: #0B0E14;
       --border-hairline: rgba(148, 163, 184, 0.14);
       --border-subtle: rgba(148, 163, 184, 0.22);
+      --text-strong: #F8FAFC;
       --text-primary: #E2E8F0;
       --text-secondary: #CBD5E1;
       --text-muted: #94A3B8;
@@ -31,21 +32,9 @@
       --saffron-400: #FFB366;
       --saffron-500: #FF9933;
       --rose-300: #FDA4AF;
-      --radius-sm: 8px;
-      --radius-md: 12px;
-      --radius-lg: 16px;
-      --shadow-card: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
     }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-
-    [hidden],
-    .is-hidden {
-      display: none !important;
-    }
-
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden], .is-hidden { display: none !important; }
     html, body {
       margin: 0;
       padding: 0;
@@ -56,235 +45,44 @@
       line-height: 1.45;
       -webkit-font-smoothing: antialiased;
     }
-
-    /* Disable long-press text selection on UI while keeping inputs editable */
-    html, body, button, a, svg {
+    html, body, button, a, svg, .lc-card, .lc-hero-chart-card, .topbar, .acc-chip, .ledger-row {
       -webkit-user-select: none;
       -moz-user-select: none;
-      -ms-user-select: none;
       user-select: none;
       -webkit-touch-callout: none;
     }
     input, textarea, select {
       -webkit-user-select: text;
       -moz-user-select: text;
-      -ms-user-select: text;
       user-select: text;
       -webkit-touch-callout: default;
     }
-
-    /* Auth Gate Layout & Controls */
-    .auth-gate {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 1.25rem;
-    }
-    .auth-wrap {
-      width: 100%;
-      max-width: 26rem;
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-    }
-    .auth-head {
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .auth-logo {
-      width: 48px;
-      height: 48px;
-      border-radius: 14px;
-      background: var(--saffron-500);
-      color: var(--text-on-accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 10px 24px -10px rgba(255, 153, 51, 0.45);
-    }
-    .auth-title {
-      margin: 0;
-      font-size: 1.5rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: #FFFFFF;
-    }
-    .auth-sub {
-      margin: 0;
-      font-size: 0.78rem;
-      color: var(--text-muted);
-    }
-    .auth-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-hairline);
-      border-top-color: rgba(255, 255, 255, 0.08);
-      border-radius: var(--radius-lg);
-      padding: 1.25rem;
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), var(--shadow-card);
-    }
-    .auth-form {
-      display: flex;
-      flex-direction: column;
-      gap: 0.9rem;
-    }
-    .auth-label {
-      display: block;
-      font-size: 0.75rem;
-      font-weight: 500;
-      color: var(--text-secondary);
-      margin-bottom: 0.35rem;
-    }
-    .auth-id-group {
-      display: flex;
-      align-items: stretch;
-      border-radius: var(--radius-md);
-      overflow: hidden;
-      background: var(--bg-input);
-      border: 1px solid var(--border-subtle);
-    }
-    .auth-id-group:focus-within {
-      border-color: var(--saffron-500);
-      box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2);
-    }
-    .auth-id-input {
-      flex: 1;
-      min-width: 0;
-      border: 0;
-      background: transparent;
-      color: #FFFFFF;
-      font: inherit;
-      font-size: 0.875rem;
-      padding: 0.65rem 0.85rem;
-      outline: none;
-    }
-    .auth-id-suffix {
-      display: flex;
-      align-items: center;
-      padding: 0 0.75rem;
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: var(--saffron-400);
-      background: var(--bg-elevated);
-      border-left: 1px solid var(--border-hairline);
-      user-select: none;
-      flex-shrink: 0;
-    }
-    .auth-hint {
-      margin: 0.35rem 0 0;
-      font-size: 0.7rem;
-      color: var(--text-muted);
-    }
-    .auth-pwd-wrap {
-      position: relative;
-    }
-    .auth-pwd-input {
-      width: 100%;
-      border-radius: var(--radius-md);
-      background: var(--bg-input);
-      border: 1px solid var(--border-subtle);
-      color: #FFFFFF;
-      font: inherit;
-      font-size: 0.875rem;
-      padding: 0.65rem 2.75rem 0.65rem 0.85rem;
-      outline: none;
-    }
-    .auth-pwd-input:focus {
-      border-color: var(--saffron-500);
-      box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2);
-    }
-    .auth-pwd-toggle {
-      position: absolute;
-      right: 0.5rem;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 32px;
-      height: 32px;
-      border: 0;
-      border-radius: var(--radius-sm);
-      background: transparent;
-      color: var(--text-muted);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .auth-pwd-toggle:hover {
-      color: #FFFFFF;
-    }
-    .auth-submit {
-      width: 100%;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.5rem;
-      border: 0;
-      border-radius: var(--radius-md);
-      padding: 0.7rem 1rem;
-      background: var(--saffron-500);
-      color: var(--text-on-accent);
-      font: inherit;
-      font-size: 0.875rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: background-color 0.15s ease, opacity 0.15s ease;
-    }
-    .auth-submit:hover:not(:disabled) {
-      background: var(--saffron-400);
-    }
-    .auth-submit:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-    .auth-spinner {
-      width: 15px;
-      height: 15px;
-      border-radius: 50%;
-      border: 2px solid rgba(7, 10, 15, 0.28);
-      border-top-color: #070A0F;
-      animation: lcSpin 0.7s linear infinite;
-    }
-    @keyframes lcSpin {
-      to { transform: rotate(360deg); }
-    }
-    .auth-error {
-      border-radius: var(--radius-md);
-      padding: 0.65rem 0.85rem;
-      font-size: 0.75rem;
-      line-height: 1.45;
-      background: rgba(244, 63, 94, 0.12);
-      border: 1px solid rgba(244, 63, 94, 0.32);
-      color: var(--rose-300);
-    }
-    .auth-foot {
-      padding-top: 0.75rem;
-      border-top: 1px solid rgba(30, 41, 59, 0.88);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 0.7rem;
-      color: var(--text-muted);
-    }
-    .auth-conn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-    }
-    .auth-conn-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--saffron-500);
-    }
+    .auth-gate { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.25rem; }
+    .auth-wrap { width: 100%; max-width: 26rem; display: flex; flex-direction: column; gap: 1.25rem; }
+    .auth-head { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+    .auth-logo { width: 48px; height: 48px; border-radius: 14px; background: var(--saffron-500); color: var(--text-on-accent); display: flex; align-items: center; justify-content: center; }
+    .auth-title { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; color: #FFFFFF; }
+    .auth-sub { margin: 0; font-size: 0.78rem; color: var(--text-muted); }
+    .auth-card { background: var(--bg-surface); border: 1px solid var(--border-hairline); border-radius: 16px; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+    .auth-form { display: flex; flex-direction: column; gap: 0.9rem; }
+    .auth-label { display: block; font-size: 0.75rem; font-weight: 500; color: var(--text-secondary); margin-bottom: 0.35rem; }
+    .auth-id-group { display: flex; align-items: stretch; border-radius: 12px; overflow: hidden; background: var(--bg-input); border: 1px solid var(--border-subtle); }
+    .auth-id-input { flex: 1; min-width: 0; border: 0; background: transparent; color: #FFFFFF; font: inherit; font-size: 0.875rem; padding: 0.65rem 0.85rem; outline: none; }
+    .auth-id-suffix { display: flex; align-items: center; padding: 0 0.75rem; font-size: 0.75rem; font-weight: 600; color: var(--saffron-400); background: var(--bg-elevated); border-left: 1px solid var(--border-hairline); flex-shrink: 0; }
+    .auth-pwd-wrap { position: relative; }
+    .auth-pwd-input { width: 100%; border-radius: 12px; background: var(--bg-input); border: 1px solid var(--border-subtle); color: #FFFFFF; font: inherit; font-size: 0.875rem; padding: 0.65rem 2.75rem 0.65rem 0.85rem; outline: none; }
+    .auth-pwd-toggle { position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .auth-submit { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border: 0; border-radius: 12px; padding: 0.7rem 1rem; background: var(--saffron-500); color: var(--text-on-accent); font: inherit; font-size: 0.875rem; font-weight: 700; cursor: pointer; }
+    .auth-error { border-radius: 12px; padding: 0.65rem 0.85rem; font-size: 0.75rem; background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.32); color: var(--rose-300); }
+    .auth-hint { margin: 0.35rem 0 0; font-size: 0.7rem; color: var(--text-muted); }
+    .auth-foot { padding-top: 0.75rem; border-top: 1px solid rgba(30, 41, 59, 0.88); display: flex; align-items: center; justify-content: space-between; font-size: 0.7rem; color: var(--text-muted); }
+    .auth-conn { display: inline-flex; align-items: center; gap: 0.4rem; }
+    .auth-conn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--saffron-500); }
+    .auth-spinner { width: 15px; height: 15px; border-radius: 50%; border: 2px solid rgba(7, 10, 15, 0.28); border-top-color: #070A0F; animation: lcSpin 0.7s linear infinite; }
+    @keyframes lcSpin { to { transform: rotate(360deg); } }
   </style>
 
-  <!-- Full Dashboard Stylesheet -->
+  <!-- Full Dashboard Stylesheet (relative path, zero query strings) -->
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -374,7 +172,7 @@
           </div>
         </div>
 
-        <!-- Mobile-only top-right quiet ghost Sign Out -->
+        <!-- Mobile-only quieter ghost Sign Out -->
         <button id="signOutBtnMobile" type="button" class="btn btn--ghost btn--signout topbar__signout-mobile" title="Sign Out" aria-label="Sign Out">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -429,9 +227,9 @@
       <section id="emptyOnboardingBanner" class="lc-card onboarding-banner is-hidden" hidden>
         <div class="onboarding-banner__body">
           <span class="pill pill--saffron">Get Started</span>
-          <h2 class="onboarding-banner__title">Add your first bank account or cash wallet</h2>
+          <h2 class="onboarding-banner__title">Add your first bank account, wallet, or credit card</h2>
           <p class="onboarding-banner__desc">
-            Enter your real starting balance once. Every expense, credit, and transfer updates your balance and charts automatically.
+            Enter your real starting balance once. Every expense, credit, and transfer updates your balances and charts automatically.
           </p>
         </div>
         <button id="emptyStartAccBtn" type="button" class="btn btn--primary btn--lg shrink-0">
@@ -443,13 +241,15 @@
         </button>
       </section>
 
-      <!-- 1. Compact Horizontal Accounts Strip -->
+      <!-- 1. Compact Horizontal Accounts Strip (with Scroll Fade Mask) -->
       <section aria-label="Accounts">
         <div class="section-head">
           <span class="section-eyebrow">Accounts</span>
           <span id="inheritedContextHint" class="context-hint">Add an account to start logging</span>
         </div>
-        <div id="accountsStrip" class="accounts-strip hide-scrollbar scroll-fade-x"></div>
+        <div class="scroll-fade-wrap">
+          <div id="accountsStrip" class="accounts-strip hide-scrollbar"></div>
+        </div>
       </section>
 
       <!-- 2. Collapsible Smart SMS & Statement Import Drawer -->
@@ -502,12 +302,12 @@
         </div>
       </section>
 
-      <!-- 3. Row 1 Charts Grid: All Accounts (Banks & Cash) + Income vs Outflow -->
-      <section class="charts-grid" aria-label="Primary charts">
-        <!-- Hero Balance Trend Card (Banks & Cash Only in All Accounts mode) -->
+      <!-- 3. Row 1 Charts Grid: Banks & Cash Balance Trend (7) + Income vs Outflow (5) -->
+      <section class="charts-grid">
+        <!-- Hero Balance Trend Card (Banks & Cash Only, Multi-Line Overlay + Rolling Dial) -->
         <div class="lc-hero-chart-card chart-card charts-grid__trend">
           <div class="hero-chart-topbar">
-            <span id="reconcileSubLabel" class="reconcile-label">Opening ₹0 + Net ₹0</span>
+            <span id="reconcileSubLabel" class="reconcile-label">Banks &bull; Opening ₹0 + Net ₹0</span>
             <div class="segmented" role="group" aria-label="Timeframe">
               <button type="button" data-granularity="day" class="segmented__btn granularity-btn">Day</button>
               <button type="button" data-granularity="month" class="segmented__btn granularity-btn">Month</button>
@@ -517,8 +317,8 @@
 
           <div class="hero-balance">
             <div class="scope-select-wrap">
-              <select id="chartAccountSelect" aria-label="Account Scope" class="scope-select">
-                <option value="all">All accounts</option>
+              <select id="chartAccountSelect" aria-label="Bank &amp; Cash Account Scope" class="scope-select">
+                <option value="all">All accounts (Banks &amp; Cash)</option>
               </select>
               <svg class="scope-select__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9" />
@@ -534,19 +334,23 @@
             <svg id="balanceChartSvg" class="chart-svg" role="img" aria-label="Balance Trend Line Chart"></svg>
           </div>
 
-          <!-- Multi-Line All-Accounts Inspection Pill & Interactive Color Legend -->
-          <div id="chartInspectWrap" class="chart-inspect-wrap is-hidden" hidden>
+          <!-- Zero-Shift Reserved Inspect Pill Slot -->
+          <div id="chartInspectWrap" class="chart-inspect-wrap" aria-live="polite">
             <div id="chartInspectBanner" class="chart-inspect-pill"></div>
           </div>
-          <div id="chartAccountLegend" class="chart-legend hide-scrollbar scroll-fade-x is-hidden" hidden aria-label="Account lines legend"></div>
+
+          <!-- Multi-Line Legend (Horizontal Line Swatches, Adaptive Scroll Fade) -->
+          <div class="scroll-fade-wrap scroll-fade-wrap--legend">
+            <div id="chartAccountLegend" class="chart-legend hide-scrollbar"></div>
+          </div>
         </div>
 
-        <!-- Income vs Outflow Bars (Spotlight Center-Locked Swipe Scrubber) -->
+        <!-- Income vs Outflow Spotlight Swipe Bars -->
         <div class="lc-card chart-card charts-grid__inout">
           <div class="inout-head">
-            <div>
+            <div class="min-w-0">
               <h2 class="card-title">Income vs Outflow</h2>
-              <p id="inOutHoverReadout" class="card-subtitle">Swipe or tap any period for exact totals</p>
+              <p id="inOutHoverReadout" class="card-subtitle tabular-nums">Swipe or tap any bucket for exact totals</p>
             </div>
             <div class="inout-legend">
               <span class="legend-item"><span class="legend-swatch legend-swatch--in"></span>In</span>
@@ -561,90 +365,94 @@
         </div>
       </section>
 
-      <!-- 4. Row 2 Split: Dedicated Credit Cards Chart (7 cols) + 6-Month Cashflow KPIs (5 cols) -->
-      <section class="charts-grid" aria-label="Credit cards and period cashflow">
-        <!-- Dedicated Credit Cards Dues & Utilization Chart -->
-        <div id="cardChartSection" class="lc-card chart-card charts-grid__trend">
-          <div class="card-chart-head">
+      <!-- 4. Row 2: Dedicated Credit Cards Chart (7) + 2x2 Cashflow KPI Panel (5) -->
+      <section class="charts-grid charts-grid--row2">
+        <!-- Dedicated Credit Cards Chart (Unselected Overview Default + CIBIL Limit Lines) -->
+        <div class="lc-card chart-card charts-grid__trend">
+          <div class="cc-chart-head">
             <div class="min-w-0">
-              <div class="donut-card__title-row">
+              <div class="cc-chart-title-row">
                 <h2 class="card-title">Credit Cards</h2>
-                <span id="cardChartTopMeta" class="pill pill--range">Separate from bank cash</span>
+                <span id="ccChartMetaPill" class="pill pill--range tabular-nums">Separate from bank cash</span>
               </div>
-              <p id="cardChartSubText" class="card-subtitle">Tap a card chip to inspect CIBIL limit thresholds</p>
+              <p id="ccChartSubtitle" class="card-subtitle">Tap a card chip to inspect limit thresholds</p>
             </div>
-            <div id="cardChartControls" class="card-chart-controls is-hidden" hidden>
-              <div id="cardScaleToggle" class="segmented is-hidden" hidden role="group" aria-label="Credit card chart scale">
+            <div class="cc-chart-controls">
+              <div id="ccScaleToggle" class="segmented is-hidden" hidden role="group" aria-label="Y-axis scale">
                 <button type="button" data-cc-scale="fit" class="segmented__btn cc-scale-btn">Fit</button>
-                <button type="button" data-cc-scale="limit" class="segmented__btn cc-scale-btn is-active">Limit</button>
+                <button type="button" data-cc-scale="limit" class="segmented__btn cc-scale-btn">Limit</button>
               </div>
-              <select id="cardChartScopeSelect" aria-label="Credit card scope" class="lc-input lc-input--compact card-scope-select">
-                <option value="all">All cards</option>
-              </select>
+              <div class="scope-select-wrap scope-select-wrap--compact">
+                <select id="cardChartSelect" aria-label="Select credit card" class="lc-input lc-input--compact cc-scope-select">
+                  <option value="all">All cards</option>
+                </select>
+              </div>
             </div>
           </div>
 
-          <!-- Empty state when user has 0 credit cards -->
-          <div id="cardChartEmptyState" class="card-chart-empty">
-            <div class="card-chart-empty__icon">
-              <svg class="icon icon--lg text-saffron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <!-- Empty State (0 Credit Cards) -->
+          <div id="ccEmptyState" class="empty-box cc-empty-box is-hidden" hidden>
+            <div class="cc-empty-icon">
+              <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <rect x="2" y="5" width="20" height="14" rx="2" />
                 <line x1="2" y1="10" x2="22" y2="10" />
               </svg>
             </div>
-            <div>
-              <p class="card-chart-empty__title">No credit cards added yet</p>
-              <p class="card-subtitle">Add a card to track dues, utilization, and bill payments without skewing your bank balance.</p>
-            </div>
-            <button id="cardChartAddBtn" type="button" class="btn btn--surface btn--sm">+ Add Credit Card</button>
+            <p class="cc-empty-title">No credit cards added yet</p>
+            <p class="cc-empty-desc">Add a card to track dues, CIBIL utilization, and bill payments without skewing your bank balance.</p>
+            <button type="button" id="ccEmptyAddBtn" class="btn btn--saffron-soft btn--sm">+ Add Credit Card</button>
           </div>
 
-          <!-- Active Credit Cards Chart -->
-          <div id="cardChartLiveWrap" class="card-chart-live is-hidden" hidden>
-            <div class="card-due-hero">
-              <div class="card-due-hero__left">
-                <div class="card-due-hero__value-row">
-                  <span id="cardChartHeroDue" class="card-due-hero__value">₹0</span>
-                  <span id="cardChartHeroTag" class="card-due-tag">DUE</span>
+          <!-- Live Credit Cards Content -->
+          <div id="ccLiveWrap">
+            <div class="cc-due-row">
+              <div class="min-w-0">
+                <div class="cc-due-value-row">
+                  <span id="ccScrubValue" class="cc-due-value tabular-nums">₹0</span>
+                  <span id="ccDueBadge" class="due-badge">DUE</span>
                 </div>
-                <p id="cardChartHeroSub" class="card-due-hero__sub">Available credit limit</p>
+                <p id="ccScrubLabel" class="cc-due-sub tabular-nums">Combined outstanding across cards</p>
               </div>
-              <button id="cardChartPayBillBtn" type="button" class="btn btn--saffron-soft btn--sm is-hidden" hidden>Pay Bill</button>
+              <button type="button" id="ccPayBillBtn" class="btn btn--saffron-soft btn--sm shrink-0 is-hidden" hidden>Pay Bill</button>
             </div>
 
-            <div id="cardChartUtilWrap" class="card-util-bar-wrap">
-              <div class="card-util-bar__meta">
-                <span id="cardChartUtilMeta">0% used</span>
-                <span id="cardChartUtilAvail">₹0 avail</span>
+            <div class="cc-util-bar-wrap">
+              <div class="cc-util-meta">
+                <span id="ccUtilLabel" class="tabular-nums">0% utilization</span>
+                <span id="ccUtilAvail" class="tabular-nums">₹0 avail</span>
               </div>
-              <div class="card-util-bar__track">
-                <div id="cardChartUtilFill" class="card-util-bar__fill budget-bar__fill--ok" style="width:0%"></div>
+              <div class="util-track util-track--lg">
+                <div id="ccUtilFill" class="util-fill fill-ok" style="width:0%"></div>
               </div>
             </div>
 
             <div id="cardChartContainer" tabindex="0" role="slider"
               aria-label="Credit card dues scrubber — swipe left or right, tap a period, or use arrow keys"
               class="card-chart-container">
-              <svg id="cardChartSvg" class="chart-svg" role="img" aria-label="Credit Card Outstanding Dues Line Chart"></svg>
+              <svg id="cardChartSvg" class="chart-svg" role="img" aria-label="Credit Card Dues Trend Chart"></svg>
             </div>
 
-            <div id="cardChartInspectWrap" class="chart-inspect-wrap is-hidden" hidden>
+            <!-- Zero-Shift Reserved Inspect Pill Slot -->
+            <div id="cardChartInspectWrap" class="chart-inspect-wrap" aria-live="polite">
               <div id="cardChartInspectBanner" class="chart-inspect-pill"></div>
             </div>
-            <div id="cardChartLegend" class="chart-legend hide-scrollbar scroll-fade-x is-hidden" hidden aria-label="Credit card lines legend"></div>
+
+            <div class="scroll-fade-wrap scroll-fade-wrap--legend">
+              <div id="cardChartLegend" class="chart-legend hide-scrollbar"></div>
+            </div>
           </div>
         </div>
 
-        <!-- 6-Month Cashflow 2x2 KPI Panel (paired beside Credit Cards chart) -->
-        <div class="charts-grid__inout cashflow-panel" aria-label="Period Summary">
-          <div class="cashflow-panel__head">
+        <!-- 2x2 Period Cashflow KPI Panel (Beside Credit Cards Chart) -->
+        <section class="cashflow-panel charts-grid__inout" aria-label="Period Cashflow Summary">
+          <div class="section-head cashflow-panel__head">
             <span id="kpiSectionEyebrow" class="section-eyebrow">6-Month Cashflow</span>
             <span class="context-hint">Banks &amp; cards combined</span>
           </div>
-          <div class="kpi-grid">
+          <div class="kpi-grid-2x2">
             <div class="lc-card kpi-card">
               <div class="kpi-card__head">
-                <span id="kpiIncomeLabel" class="kpi-card__label">Income</span>
+                <span class="kpi-card__label">Income</span>
                 <span class="kpi-dot kpi-dot--income"></span>
               </div>
               <div id="kpiIncome" class="kpi-card__value text-income">₹0</div>
@@ -653,7 +461,7 @@
 
             <div class="lc-card kpi-card">
               <div class="kpi-card__head">
-                <span id="kpiSpendLabel" class="kpi-card__label">Spend</span>
+                <span class="kpi-card__label">Spend</span>
                 <span class="kpi-dot kpi-dot--expense"></span>
               </div>
               <div id="kpiSpend" class="kpi-card__value text-expense">₹0</div>
@@ -662,23 +470,23 @@
 
             <div class="lc-card kpi-card">
               <div class="kpi-card__head">
-                <span id="kpiNetLabel" class="kpi-card__label">Net Flow</span>
+                <span class="kpi-card__label">Net Flow</span>
                 <span class="kpi-dot kpi-dot--net"></span>
               </div>
               <div id="kpiNet" class="kpi-card__value">₹0</div>
-              <p id="kpiNetSub" class="kpi-card__sub">Income minus spend</p>
+              <p id="kpiNetSub" class="kpi-card__sub">Surplus saved</p>
             </div>
 
-            <div class="lc-card kpi-card kpi-card--rate">
+            <div class="lc-card kpi-card kpi-card--quiet">
               <div class="kpi-card__head">
                 <span class="kpi-card__label">Savings Rate</span>
                 <span id="kpiSavingsBadge" class="pill pill--neutral">&mdash;</span>
               </div>
-              <div id="kpiSavingsRate" class="kpi-card__value kpi-card__value--rate">0%</div>
+              <div id="kpiSavingsRate" class="kpi-card__value kpi-card__value--quiet">0%</div>
               <p id="kpiSavingsSub" class="kpi-card__sub">Of period income</p>
             </div>
           </div>
-        </div>
+        </section>
       </section>
 
       <!-- 5. Category Spends Donut & Reconciled Transactions Ledger -->
@@ -713,7 +521,7 @@
           <div id="categoryLegendList" class="cat-legend-list lc-scroll"></div>
         </div>
 
-        <!-- Transactions Ledger -->
+        <!-- Transactions Ledger (Sticky Today/Yesterday Date Headers) -->
         <div id="ledgerCard" class="lc-card chart-card analytics-grid__ledger">
           <div class="ledger-head">
             <div class="ledger-head__left">
@@ -788,7 +596,7 @@
 
         <div>
           <label for="txTitle" class="form-label">Description / Merchant</label>
-          <input id="txTitle" type="text" maxlength="140" required placeholder="e.g., Swiggy Dinner, Salary Credit, ATM Withdrawal" class="lc-input" />
+          <input id="txTitle" type="text" maxlength="140" required placeholder="e.g., Swiggy Dinner, Salary Credit, Bill Payment" class="lc-input" />
         </div>
 
         <div class="form-grid-2">
@@ -840,8 +648,8 @@
     <div class="lc-card modal-dialog modal-dialog--lg lc-scroll modal-stack">
       <div class="modal-head">
         <div>
-          <h3 id="accountsModalTitle" class="modal-title">Manage Bank Accounts &amp; Cards</h3>
-          <p class="modal-desc">Set true starting balances, bank logos, colors, or credit card limits.</p>
+          <h3 id="accountsModalTitle" class="modal-title">Manage Accounts &amp; Credit Cards</h3>
+          <p class="modal-desc">Choose bank logos, line colors, starting balances, or card limits.</p>
         </div>
         <button type="button" class="icon-btn" data-close-modal="accountsModal" aria-label="Close dialog">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -875,7 +683,7 @@
 
         <div class="form-grid-2">
           <div>
-            <label for="accName" class="form-label">Account Name</label>
+            <label for="accName" class="form-label">Account / Card Name</label>
             <input id="accName" type="text" maxlength="80" required placeholder="e.g., HDFC Savings, Regalia Card" class="lc-input" />
           </div>
           <div>
@@ -890,24 +698,26 @@
           </div>
         </div>
 
-        <!-- Bank Logo & Chart Line Color Picker -->
+        <!-- Bank Logo Picker (Local ./assets/banks/*.svg with CSP-safe fallback) -->
         <div class="subpanel">
           <div class="subpanel__head">
-            <span class="subpanel__title">Logo &amp; Chart Line Color</span>
-            <span id="accLogoHint" class="form-hint">Auto-suggested from IFSC prefix</span>
+            <span class="subpanel__title">Bank Logo</span>
+            <span class="form-hint">Auto-suggested from IFSC prefix</span>
           </div>
-          <div id="accLogoPickerGrid" class="logo-picker-grid" role="group" aria-label="Choose bank logo"></div>
-          <div class="color-picker-row">
-            <div id="accColorSwatches" class="color-swatches" role="group" aria-label="Choose account color"></div>
-            <label class="color-custom-wrap" title="Pick a custom color">
-              <input id="accColorCustom" type="color" value="#3B82F6" aria-label="Custom account color" />
-              <span>Custom</span>
-            </label>
-          </div>
+          <div id="accLogoPicker" class="logo-picker-grid"></div>
         </div>
 
-        <!-- Standard Balance Mode (Savings / Current / Cash / UPI Wallet) -->
-        <div id="accStandardBalPanel" class="subpanel">
+        <!-- Custom Chart & Accent Color Picker -->
+        <div class="subpanel">
+          <div class="subpanel__head">
+            <span class="subpanel__title">Line &amp; Badge Color</span>
+            <span id="accColorHexLabel" class="form-hint tabular-nums">#3B82F6</span>
+          </div>
+          <div id="accColorPicker" class="color-picker-row"></div>
+        </div>
+
+        <!-- Standard Balance Mode (Banks / Cash / Wallets) -->
+        <div id="accStandardBalancePanel" class="subpanel">
           <div class="subpanel__head">
             <span class="subpanel__title">Balance Input Mode</span>
             <div class="segmented">
@@ -917,51 +727,55 @@
           </div>
           <div>
             <label id="accBalanceInputLabel" for="accBalanceInput" class="form-label form-label--sm">Starting / Opening Balance (₹)</label>
-            <input id="accBalanceInput" type="number" step="0.01" required placeholder="0.00" class="lc-input tabular-nums" />
+            <input id="accBalanceInput" type="number" step="0.01" placeholder="0.00" class="lc-input tabular-nums" />
           </div>
           <p id="accBalanceFormulaHint" class="form-hint tabular-nums">Stored Opening Balance = ₹0</p>
         </div>
 
-        <!-- Credit Card Panel (Shown when Account Type is Credit Card) -->
+        <!-- Credit Card Panel (Last 4 Digits Only + Locked Max Limit on Edit) -->
         <div id="accCreditCardPanel" class="subpanel is-hidden" hidden>
           <div class="subpanel__head">
-            <span class="subpanel__title">Credit Card Details &amp; Limits</span>
-            <span class="form-hint">Tracked separately from All Accounts</span>
+            <span class="subpanel__title">Credit Card Details</span>
+            <span class="form-hint">Only last 4 digits are ever saved</span>
           </div>
-          <div class="form-grid-3">
+          <div class="form-grid-2">
             <div>
-              <label for="accCardLast4" class="form-label form-label--sm">Card Last 4 Digits</label>
-              <input id="accCardLast4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="4821" class="lc-input lc-input--compact tabular-nums" />
+              <label for="accCardLast4" class="form-label form-label--sm">Last 4 Digits</label>
+              <input id="accCardLast4" type="text" maxlength="4" inputmode="numeric" placeholder="4821" class="lc-input lc-input--compact tabular-nums" />
             </div>
             <div>
-              <label for="accCreditLimit" class="form-label form-label--sm">Max Limit (₹)</label>
-              <!-- Editable when adding a card, or after password unlock when editing -->
-              <div id="accCreditLimitWrap">
-                <input id="accCreditLimit" type="number" step="0.01" min="0" placeholder="100000" class="lc-input lc-input--compact tabular-nums" />
-                <p id="accLimitAddHint" class="form-hint cc-limit-note">Password required to edit later</p>
-              </div>
-              <!-- Password-locked state when editing an existing card -->
-              <div id="accLimitLockedBox" class="cc-limit-lock-box is-hidden" hidden>
-                <span id="accLimitLockedVal" class="cc-limit-lock-box__val tabular-nums">₹0</span>
-                <button type="button" id="unlockCardLimitBtn" class="btn btn--saffron-soft btn--sm cc-limit-lock-box__btn">Unlock Limit</button>
-              </div>
-            </div>
-            <div>
-              <label for="accCardUsed" class="form-label form-label--sm">Used Limit (₹)</label>
-              <input id="accCardUsed" type="number" step="0.01" min="0" placeholder="0" class="lc-input lc-input--compact tabular-nums" />
+              <label for="accCardUsed" class="form-label form-label--sm">Used Limit / Current Due (₹)</label>
+              <input id="accCardUsed" type="number" step="0.01" placeholder="0.00" class="lc-input lc-input--compact tabular-nums" />
             </div>
           </div>
-          <p id="accLimitUnlockHint" class="form-hint is-hidden" hidden></p>
-          <p id="accCreditFormulaHint" class="form-hint tabular-nums">Available ₹0 • Stored Debt ₹0</p>
-          <p id="ccOverpaidHint" class="hint-box is-hidden" hidden></p>
-          <p class="form-hint">Only the last 4 digits are saved &mdash; never enter full card number, expiry, or CVV.</p>
+
+          <div id="accCardLimitLockedBox" class="bank-lock-box is-hidden" hidden>
+            <div class="bank-lock-box__info">
+              <svg class="icon text-saffron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <div class="min-w-0">
+                <div id="accCardLimitLockedHint" class="bank-lock-box__title truncate">Max Limit locked</div>
+                <div class="bank-lock-box__sub">Confirm password to change credit limit</div>
+              </div>
+            </div>
+            <button type="button" id="unlockCardLimitBtn" class="btn btn--saffron-soft btn--sm">Unlock Limit</button>
+          </div>
+
+          <div id="accCardLimitInputWrap">
+            <label for="accCardLimit" class="form-label form-label--sm">Max Credit Limit (₹)</label>
+            <input id="accCardLimit" type="number" step="100" min="0" placeholder="100000" class="lc-input lc-input--compact tabular-nums" />
+          </div>
+
+          <p id="accCardFormulaHint" class="form-hint tabular-nums">Available = Max Limit − Used Limit</p>
         </div>
 
-        <!-- On-Demand Password-Gated Bank Details Vault (Hidden for Credit Cards) -->
+        <!-- On-Demand Password-Gated Bank Details Vault (Hidden on Credit Cards) -->
         <div id="accBankVaultPanel" class="subpanel">
           <div class="subpanel__head">
             <span class="subpanel__title">Bank Details Vault <span class="text-muted">(Optional)</span></span>
-            <span class="form-hint">Fetched only after password check</span>
+            <span class="form-hint">Stored in gated /secrets/details</span>
           </div>
 
           <div id="accBankLockedBox" class="bank-lock-box is-hidden" hidden>
@@ -972,7 +786,7 @@
               </svg>
               <div class="min-w-0">
                 <div id="accBankLockedHint" class="bank-lock-box__title truncate">Protected bank details</div>
-                <div class="bank-lock-box__sub">Not loaded into browser until unlocked</div>
+                <div class="bank-lock-box__sub">A/C No., IFSC &amp; Branch not loaded yet</div>
               </div>
             </div>
             <button type="button" id="unlockEditBankDetailsBtn" class="btn btn--saffron-soft btn--sm">Confirm Password</button>
@@ -984,7 +798,7 @@
               <input id="accNumber" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="50100482914821" class="lc-input lc-input--compact tabular-nums" />
             </div>
             <div>
-              <label for="accIfsc" class="form-label form-label--sm">IFSC Code <span class="text-muted">(Auto-logo)</span></label>
+              <label for="accIfsc" class="form-label form-label--sm">IFSC Code</label>
               <input id="accIfsc" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="HDFC0000123" class="lc-input lc-input--compact lc-input--upper tabular-nums" />
             </div>
             <div>
@@ -992,7 +806,6 @@
               <input id="accBranch" type="text" maxlength="100" autocomplete="off" placeholder="Malad West" class="lc-input lc-input--compact" />
             </div>
           </div>
-          <p id="accBankVaultStatus" class="form-hint is-hidden" hidden></p>
         </div>
 
         <div class="modal-foot">
@@ -1109,7 +922,7 @@
   <!-- Toast Notifications -->
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- External Application Module -->
+  <!-- Application Module (relative path, zero query strings) -->
   <script type="module" src="./app.js"></script>
 </body>
 </html>
