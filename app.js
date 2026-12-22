@@ -1,2426 +1,1027 @@
-/* ============================================================================
-   LedgerCloud — Complete Firebase Auth/Firestore Application Module
-   Includes:
-     - 60fps Center-Locked Swipe-to-Scrub Balance Trend Chart (rAF Snap + Spline Y)
-     - Mechanical Rolling Digit Dial for Hero Rupee Balance (#scrubValue)
-     - 22-Hue Category Spends Donut + Monthly Budget Caps
-     - Indian Bank SMS Importer + Formula-Safe CSV Export
-     - Password-Gated Bank Details Viewer (Per-field Copy + Copy All)
-   ============================================================================ */
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="LedgerCloud — Private multi-account personal finance ledger with reconciled balances, category donut insights, and monthly budgets." />
+  <meta name="theme-color" content="#0B0E14" />
+  <meta name="referrer" content="no-referrer" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF9933'/%3E%3Cpath d='M6 22l7-7 5 5 8-10' fill='none' stroke='%23070A0F' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <title>LedgerCloud — Personal Finance Ledger</title>
 
-import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import {
-  getAuth,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signOut,
-  EmailAuthProvider,
-  reauthenticateWithCredential,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import {
-  getFirestore,
-  collection,
-  doc,
-  setDoc,
-  deleteDoc,
-  onSnapshot,
-  writeBatch,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  <!-- Progressive font enhancement (system-ui fallback paints immediately) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-/* ============================================================================
-   1. FIREBASE CONFIG & CONSTANTS
-   ============================================================================ */
-const MANUAL_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyBlW4SCNoLwDgR3VKlc91xO1AXmVS4VHnI",
-  authDomain: "loyalty-4ddb6.firebaseapp.com",
-  projectId: "loyalty-4ddb6",
-  appId: "1:879319908945:web:1c4d9953b5cc306ba16e70",
-};
-
-const LEDGER_APP_ID = "ledgercloud-app";
-const LEDGER_EMAIL_DOMAIN = "ledger.com";
-
-const CATEGORIES = [
-  { id: 'dining',        label: 'Dining & Food',      type: 'expense', color: '#F97316', icon: 'M18 8h1a4 4 0 0 1 0 8h-1M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8zM6 1v3M10 1v3M14 1v3' },
-  { id: 'groceries',     label: 'Groceries',          type: 'expense', color: '#84CC16', icon: 'M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0' },
-  { id: 'housing',       label: 'Rent & Housing',     type: 'expense', color: '#3B82F6', icon: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10' },
-  { id: 'utilities',     label: 'Utilities',          type: 'expense', color: '#06B6D4', icon: 'M13 2L3 14h9l-1 8 10-12h-9l1-8z' },
-  { id: 'transport',     label: 'Transit & Cab',      type: 'expense', color: '#EAB308', icon: 'M5 17h14v-5l-2-5H7l-2 5v5zM7 17v2M17 17v2M7.5 14h.01M16.5 14h.01' },
-  { id: 'fuel',          label: 'Fuel & Auto',        type: 'expense', color: '#D97706', icon: 'M3 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18M3 10h12M15 7h2a2 2 0 0 1 2 2v6a2 2 0 0 0 2 2' },
-  { id: 'shopping',      label: 'Shopping',           type: 'expense', color: '#EC4899', icon: 'M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01' },
-  { id: 'health',        label: 'Healthcare',         type: 'expense', color: '#EF4444', icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
-  { id: 'entertainment', label: 'Entertainment',      type: 'expense', color: '#A855F7', icon: 'M2 7h20v14H2zM17 2l-5 5-5-5' },
-  { id: 'subscriptions', label: 'Subscriptions',      type: 'expense', color: '#6366F1', icon: 'M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3' },
-  { id: 'travel',        label: 'Travel',             type: 'expense', color: '#14B8A6', icon: 'M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z' },
-  { id: 'education',     label: 'Education',          type: 'expense', color: '#8B5CF6', icon: 'M22 10v6M2 10l10-5 10 5-10 5zM6 12v5c3 3 9 3 12 0v-5' },
-  { id: 'personal',      label: 'Personal Care',      type: 'expense', color: '#F472B6', icon: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
-  { id: 'emi',           label: 'EMI & Loans',        type: 'expense', color: '#FB7185', icon: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6' },
-  { id: 'insurance',     label: 'Insurance',          type: 'expense', color: '#0EA5E9', icon: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' },
-  { id: 'gifts',         label: 'Gifts & Family',     type: 'expense', color: '#E879F9', icon: 'M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z' },
-  { id: 'other',         label: 'Other Spend',        type: 'expense', color: '#94A3B8', icon: 'M12 12h.01M19 12h.01M5 12h.01' },
-  { id: 'salary',        label: 'Salary',             type: 'income',  color: '#10B981', icon: 'M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2' },
-  { id: 'freelance',     label: 'Freelance',          type: 'income',  color: '#34D399', icon: 'M16 18l6-6-6-6M8 6l-6 6 6 6' },
-  { id: 'investments',   label: 'Dividends',          type: 'income',  color: '#2DD4BF', icon: 'M23 6l-9.5 9.5-5-5L1 18M17 6h6v6' },
-  { id: 'cashback',      label: 'Refunds & Cashback', type: 'income',  color: '#A3E635', icon: 'M1 4v6h6M23 20v-6h-6M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15' },
-  { id: 'other_income',  label: 'Other Income',       type: 'income',  color: '#4ADE80', icon: 'M12 5v14M5 12h14' },
-];
-const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
-
-/* ============================================================================
-   2. HELPERS (Dates, INR Formatting, Masking, Clipboard, Toasts, Hero Dial)
-   ============================================================================ */
-function setVisible(el, visible) {
-  if (!el) return;
-  el.classList.toggle('is-hidden', !visible);
-  if (visible) el.removeAttribute('hidden');
-  else el.setAttribute('hidden', '');
-}
-
-function parseLocalYMD(ymd) {
-  if (!ymd || typeof ymd !== 'string') return new Date();
-  const parts = ymd.split('-').map(Number);
-  return (parts.length === 3 && !parts.some(isNaN))
-    ? new Date(parts[0], parts[1] - 1, parts[2])
-    : new Date();
-}
-
-function toLocalYMD(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function todayLocalYMD() {
-  return toLocalYMD(new Date());
-}
-
-function fmtINR(amount, compact = false) {
-  const num = Number(amount) || 0;
-  const sign = num < 0 ? '-' : '';
-  const abs = Math.abs(num);
-  if (compact) {
-    if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)}Cr`;
-    if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(1)}L`;
-    if (abs >= 1e3) return `${sign}₹${(abs / 1e3).toFixed(1)}k`;
-  }
-  return `${sign}₹${abs.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-}
-
-function fmtAvgBadgeINR(amount) {
-  const num = Number(amount) || 0;
-  const sign = num < 0 ? '-' : '';
-  const abs = Math.abs(num);
-  if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2).replace(/\.?0+$/, '')}CR`;
-  if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(2).replace(/\.?0+$/, '')}L`;
-  if (abs >= 1e3) return `${sign}₹${(abs / 1e3).toFixed(2).replace(/\.?0+$/, '')}K`;
-  return `${sign}₹${Math.round(abs).toLocaleString('en-IN')}`;
-}
-
-function fmtShortDate(ymd) {
-  return parseLocalYMD(ymd).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' });
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function maskAccountNumber(raw) {
-  const clean = String(raw ?? '').replace(/[\s-]+/g, '').trim();
-  if (!clean) return '';
-  return clean.length <= 4 ? 'xxxx' : `xxx${clean.slice(-4)}`;
-}
-
-function formatAccountDisplayName(acc) {
-  if (!acc) return 'Account';
-  const masked = maskAccountNumber(acc.accountNumber);
-  return masked ? `${acc.name} (${masked})` : acc.name;
-}
-
-function hasSensitiveBankDetails(acc) {
-  return Boolean(acc && (acc.accountNumber || acc.ifscCode || acc.branch));
-}
-
-async function copyTextToClipboard(text, label = 'Copied') {
-  const value = String(text ?? '');
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(value);
-      showToast(`${label} copied.`);
-      return;
-    }
-  } catch (_) {}
-  const ta = document.createElement('textarea');
-  ta.value = value;
-  ta.setAttribute('readonly', '');
-  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    document.execCommand('copy');
-    showToast(`${label} copied.`);
-  } catch (_) {
-    showToast('Could not copy to clipboard.', 'error');
-  } finally {
-    ta.remove();
-  }
-}
-
-function showToast(message, variant = 'success') {
-  const c = document.getElementById('toastContainer');
-  if (!c) return;
-  const el = document.createElement('div');
-  el.className = `toast ${variant === 'error' ? 'toast--error' : 'toast--success'}`;
-  el.textContent = message;
-  c.appendChild(el);
-  setTimeout(() => {
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(6px)';
-    setTimeout(() => el.remove(), 220);
-  }, 3200);
-}
-
-/* ---------- MECHANICAL ROLLING DIGIT DIAL FOR HERO BALANCE ---------- */
-let lastDialText = '';
-function setHeroDialValue(formattedText, animate = true) {
-  const container = document.getElementById('scrubValue');
-  if (!container) return;
-  if (formattedText === lastDialText && container.querySelector('.dial-visual')) return;
-
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const shouldAnimate = animate && !reducedMotion;
-
-  container.setAttribute('aria-label', formattedText);
-
-  const prevDigits = lastDialText.replace(/\D/g, '');
-  const nextDigits = formattedText.replace(/\D/g, '');
-  lastDialText = formattedText;
-
-  // Reuse existing dial columns when the character template matches
-  const existingVisual = container.querySelector('.dial-visual');
-  const existingTemplate = existingVisual?.dataset.template || '';
-  const nextTemplate = formattedText.replace(/\d/g, '#');
-
-  if (existingVisual && existingTemplate === nextTemplate) {
-    const strips = existingVisual.querySelectorAll('.dial-strip');
-    let dIdx = 0;
-    for (let i = 0; i < formattedText.length; i++) {
-      const ch = formattedText[i];
-      if (ch >= '0' && ch <= '9') {
-        const strip = strips[dIdx++];
-        if (strip) {
-          strip.classList.toggle('is-instant', !shouldAnimate);
-          strip.style.transform = `translate3d(0, ${-Number(ch) * 1.1}em, 0)`;
-        }
-      }
-    }
-    return;
-  }
-
-  // Build fresh dial columns (always built so the very first swipe rolls seamlessly)
-  const visual = document.createElement('span');
-  visual.className = 'dial-visual';
-  visual.setAttribute('aria-hidden', 'true');
-  visual.dataset.template = nextTemplate;
-
-  const digitStripsToAnimate = [];
-  let digitCounter = 0;
-  const totalNextDigits = nextDigits.length;
-
-  for (let i = 0; i < formattedText.length; i++) {
-    const ch = formattedText[i];
-    if (ch >= '0' && ch <= '9') {
-      const targetDigit = Number(ch);
-      const posFromRight = totalNextDigits - 1 - digitCounter;
-      const prevIdx = prevDigits.length - 1 - posFromRight;
-      const startDigit = shouldAnimate ? ((prevIdx >= 0) ? Number(prevDigits[prevIdx]) : 0) : targetDigit;
-      digitCounter++;
-
-      const col = document.createElement('span');
-      col.className = 'dial-col';
-
-      const strip = document.createElement('span');
-      strip.className = 'dial-strip is-instant';
-      strip.style.transform = `translate3d(0, ${-startDigit * 1.1}em, 0)`;
-
-      for (let d = 0; d <= 9; d++) {
-        const cell = document.createElement('span');
-        cell.className = 'dial-cell';
-        cell.textContent = String(d);
-        strip.appendChild(cell);
-      }
-
-      col.appendChild(strip);
-      visual.appendChild(col);
-      if (shouldAnimate) digitStripsToAnimate.push({ strip, targetDigit });
-    } else {
-      const sym = document.createElement('span');
-      sym.className = 'dial-static';
-      sym.textContent = ch;
-      visual.appendChild(sym);
-    }
-  }
-
-  container.innerHTML = '';
-  container.appendChild(visual);
-
-  if (shouldAnimate && digitStripsToAnimate.length) {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        digitStripsToAnimate.forEach(({ strip, targetDigit }) => {
-          strip.classList.remove('is-instant');
-          strip.style.transform = `translate3d(0, ${-targetDigit * 1.1}em, 0)`;
-        });
-      });
-    });
-  }
-}
-
-/* ============================================================================
-   3. APPLICATION STATE
-   ============================================================================ */
-const state = {
-  firebaseReady: false,
-  db: null,
-  auth: null,
-  user: null,
-  ledgerId: '',
-  unsubscribers: [],
-  authUnsub: null,
-  accountsLoaded: false,
-  appId: LEDGER_APP_ID,
-
-  accounts: [],
-  transactions: [],
-  budgets: {},
-
-  selectedAccountId: 'all',
-  granularity: 'month',
-  selectedCategoryFilter: null,
-  ledgerTypeFilter: 'all',
-  ledgerSearch: '',
-
-  txModalType: 'expense',
-  txModalCategory: 'dining',
-  accBalanceMode: 'opening',
-  pendingDeleteAccId: null,
-  pendingDeleteTxId: null,
-  unlockedEditAccId: null,
-  viewingBankAccId: null,
-  pendingPasswordCallback: null,
-  stagedSmsEntries: [],
-
-  computed: null,
-  lastScrubIdx: -1,
-  pinnedScrubIdx: null,
-  snapAnimId: null,
-  modalStack: [],
-};
-
-/* ============================================================================
-   4. FIREBASE INITIALIZATION & AUTH
-   ============================================================================ */
-function setSyncStatus(mode, text) {
-  const dot = document.getElementById('syncDot');
-  const label = document.getElementById('syncText');
-  if (label) label.textContent = text;
-  if (dot) {
-    dot.className = 'sync-dot ' + (
-      mode === 'cloud' ? 'sync-dot--cloud' :
-      mode === 'error' ? 'sync-dot--error' : 'sync-pulse'
-    );
-  }
-}
-
-function setAuthConnectionStatus(ready, text) {
-  const dot = document.getElementById('authConnDot');
-  const status = document.getElementById('authConnStatus');
-  if (status) status.textContent = text;
-  if (dot) dot.style.background = ready ? '#10B981' : '#F43F5E';
-}
-
-function showAuthError(msg) {
-  const box = document.getElementById('authErrorBox');
-  if (!box) return;
-  box.textContent = msg || '';
-  setVisible(box, Boolean(msg));
-}
-
-function normalizeLedgerId(rawInput) {
-  let cleaned = String(rawInput || '').trim().toLowerCase();
-  if (!cleaned) return { error: 'Please enter your Ledger ID.' };
-  const suffix = `@${LEDGER_EMAIL_DOMAIN}`;
-  if (cleaned.endsWith(suffix)) cleaned = cleaned.slice(0, -suffix.length);
-  else if (cleaned.includes('@')) return { error: `Enter only your Ledger ID — @${LEDGER_EMAIL_DOMAIN} is added automatically.` };
-  if (!/^[a-z0-9._-]{3,32}$/.test(cleaned)) {
-    return { error: 'Ledger ID must be 3–32 characters (letters, numbers, dots, underscores, or hyphens).' };
-  }
-  return { id: cleaned, email: `${cleaned}@${LEDGER_EMAIL_DOMAIN}` };
-}
-
-function mapFirebaseAuthError(err) {
-  switch (err?.code || '') {
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'Invalid Ledger ID or password.';
-    case 'auth/too-many-requests':
-      return 'Too many failed attempts. Please wait a minute.';
-    case 'auth/unauthorized-domain':
-      return 'This domain is not authorized in Firebase Console.';
-    case 'auth/network-request-failed':
-      return 'Network error while connecting to Firebase.';
-    default:
-      return err?.message || 'Sign-in failed. Please try again.';
-  }
-}
-
-function initFirebaseApp() {
-  try {
-    const app = getApps().length ? getApps()[0] : initializeApp(MANUAL_FIREBASE_CONFIG);
-    state.db = getFirestore(app);
-    state.auth = getAuth(app);
-    state.firebaseReady = true;
-    setAuthConnectionStatus(true, 'Ready');
-
-    if (state.authUnsub) {
-      try { state.authUnsub(); } catch (_) {}
+  <!-- Core Inline CSS: Login Gate & Essential Base (instant first paint) -->
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-canvas: #0B0E14;
+      --bg-surface: #111620;
+      --bg-elevated: #171E2C;
+      --bg-input: #0B0E14;
+      --border-hairline: rgba(148, 163, 184, 0.14);
+      --border-subtle: rgba(148, 163, 184, 0.22);
+      --text-primary: #E2E8F0;
+      --text-secondary: #CBD5E1;
+      --text-muted: #94A3B8;
+      --text-on-accent: #070A0F;
+      --saffron-400: #FFB366;
+      --saffron-500: #FF9933;
+      --rose-300: #FDA4AF;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-card: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
     }
 
-    state.authUnsub = onAuthStateChanged(state.auth, async (user) => {
-      if (user && user.isAnonymous) {
-        await signOut(state.auth);
-        return;
-      }
-      if (!user) {
-        handleLoggedOutState();
-        return;
-      }
-      state.user = user;
-      const email = (user.email || '').toLowerCase();
-      state.ledgerId = email.endsWith(`@${LEDGER_EMAIL_DOMAIN}`)
-        ? email.slice(0, -(LEDGER_EMAIL_DOMAIN.length + 1))
-        : email;
-      document.getElementById('userLedgerIdBadge').textContent = state.ledgerId;
-      setVisible(document.getElementById('authGate'), false);
-      setVisible(document.getElementById('appShell'), true);
-      setSyncStatus('connecting', 'Syncing…');
-      subscribeFirestore();
-    });
-  } catch (err) {
-    state.firebaseReady = false;
-    setAuthConnectionStatus(false, 'Connection Error');
-    showAuthError(`Could not initialize Firebase: ${err?.message || 'Configuration error.'}`);
-  }
-}
-
-function unsubscribeFirestore() {
-  state.unsubscribers.forEach(u => { try { u(); } catch (_) {} });
-  state.unsubscribers = [];
-}
-
-function handleLoggedOutState() {
-  unsubscribeFirestore();
-  if (state.snapAnimId) { cancelAnimationFrame(state.snapAnimId); state.snapAnimId = null; }
-  state.user = null;
-  state.ledgerId = '';
-  state.accountsLoaded = false;
-  state.accounts = [];
-  state.transactions = [];
-  state.budgets = {};
-  state.computed = null;
-  state.selectedAccountId = 'all';
-  state.selectedCategoryFilter = null;
-  state.stagedSmsEntries = [];
-  state.unlockedEditAccId = null;
-  state.viewingBankAccId = null;
-  state.pendingPasswordCallback = null;
-  state.lastScrubIdx = -1;
-  state.pinnedScrubIdx = null;
-  lastDialText = '';
-
-  ['confirmPasswordModal', 'bankDetailsModal', 'txModal', 'accountsModal', 'budgetsModal', 'confirmDeleteTxModal'].forEach(closeModal);
-  setVisible(document.getElementById('appShell'), false);
-  setVisible(document.getElementById('authGate'), true);
-  const pwd = document.getElementById('authPassword');
-  if (pwd) pwd.value = '';
-}
-
-function subscribeFirestore() {
-  if (!state.user || !state.db) return;
-  unsubscribeFirestore();
-  const uid = state.user.uid;
-  const appId = state.appId;
-
-  state.unsubscribers.push(
-    onSnapshot(collection(state.db, 'artifacts', appId, 'users', uid, 'accounts'), (snap) => {
-      state.accountsLoaded = true;
-      state.accounts = snap.docs
-        .map(d => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || a.id.localeCompare(b.id));
-      if (state.selectedAccountId !== 'all' && !state.accounts.some(a => a.id === state.selectedAccountId)) {
-        state.selectedAccountId = 'all';
-      }
-      setSyncStatus('cloud', 'Synced');
-      renderAll();
-    }, () => {
-      setSyncStatus('error', 'Sync Blocked');
-      showToast('Firestore access denied.', 'error');
-    }),
-
-    onSnapshot(collection(state.db, 'artifacts', appId, 'users', uid, 'transactions'), (snap) => {
-      state.transactions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      renderAll();
-    }, () => showToast('Transactions sync error.', 'error')),
-
-    onSnapshot(collection(state.db, 'artifacts', appId, 'users', uid, 'budgets'), (snap) => {
-      const next = {};
-      snap.docs.forEach(d => {
-        const v = Number(d.data()?.limit);
-        if (v > 0) next[d.id] = v;
-      });
-      state.budgets = next;
-      renderAll();
-    })
-  );
-}
-
-async function handleAuthSubmit(e) {
-  e.preventDefault();
-  showAuthError('');
-  if (!state.firebaseReady || !state.auth) return showAuthError('Firebase is still connecting.');
-  const parsed = normalizeLedgerId(document.getElementById('authLedgerId').value);
-  const password = document.getElementById('authPassword').value;
-  if (parsed.error) return showAuthError(parsed.error);
-  if (!password) return showAuthError('Please enter your password.');
-
-  const btn = document.getElementById('authSubmitBtn');
-  const sp = document.getElementById('authSubmitSpinner');
-  const lb = document.getElementById('authSubmitLabel');
-  btn.disabled = true;
-  setVisible(sp, true);
-  lb.textContent = 'Signing In…';
-
-  try {
-    await signInWithEmailAndPassword(state.auth, parsed.email, password);
-    showToast(`Signed in as ${parsed.id}.`);
-  } catch (err) {
-    showAuthError(mapFirebaseAuthError(err));
-  } finally {
-    btn.disabled = false;
-    setVisible(sp, false);
-    lb.textContent = 'Sign In';
-  }
-}
-
-async function handleSignOut() {
-  if (!state.auth) return;
-  try {
-    unsubscribeFirestore();
-    await signOut(state.auth);
-    showToast('Signed out.');
-  } catch (_) {
-    showToast('Could not sign out cleanly.', 'error');
-  }
-}
-
-/* ============================================================================
-   5. FIRESTORE CRUD WRAPPERS (Chunked Batches)
-   ============================================================================ */
-function getDefaultAccountId() {
-  return state.accounts[0]?.id || 'default_main';
-}
-
-function getInheritedAccountId() {
-  return (state.selectedAccountId !== 'all' && state.accounts.some(a => a.id === state.selectedAccountId))
-    ? state.selectedAccountId
-    : getDefaultAccountId();
-}
-
-function resolveAccountId(tx) {
-  return (tx.accountId && state.accounts.some(a => a.id === tx.accountId))
-    ? tx.accountId
-    : getDefaultAccountId();
-}
-
-async function commitChunkedOps(ops) {
-  for (let i = 0; i < ops.length; i += 450) {
-    const batch = writeBatch(state.db);
-    ops.slice(i, i + 450).forEach(fn => fn(batch));
-    await batch.commit();
-  }
-}
-
-async function saveAccount(acc) {
-  if (!state.user || !state.db) return;
-  const payload = {
-    name: acc.name,
-    type: acc.type,
-    openingBalance: Number(acc.openingBalance) || 0,
-    createdAt: Number.isInteger(acc.createdAt) ? acc.createdAt : Date.now(),
-  };
-  const acNo = String(acc.accountNumber ?? '').trim();
-  const ifsc = String(acc.ifscCode ?? '').trim().toUpperCase();
-  const branch = String(acc.branch ?? '').trim();
-  if (acNo) payload.accountNumber = acNo;
-  if (ifsc) payload.ifscCode = ifsc;
-  if (branch) payload.branch = branch;
-  await setDoc(doc(state.db, 'artifacts', state.appId, 'users', state.user.uid, 'accounts', acc.id), payload);
-}
-
-async function deleteAccountWithReassign(deleteId, targetId) {
-  if (!state.user || !state.db) return;
-  const uid = state.user.uid;
-  const ops = [];
-
-  if (targetId) {
-    state.transactions.forEach(tx => {
-      let nextAcc = resolveAccountId(tx);
-      let nextTo = tx.toAccountId || null;
-      let changed = false;
-      if (nextAcc === deleteId) { nextAcc = targetId; changed = true; }
-      if (tx.type === 'transfer' && nextTo === deleteId) { nextTo = targetId; changed = true; }
-      if (!changed) return;
-
-      const ref = doc(state.db, 'artifacts', state.appId, 'users', uid, 'transactions', tx.id);
-      if (tx.type === 'transfer' && nextAcc === nextTo) {
-        ops.push(b => b.delete(ref));
-      } else {
-        ops.push(b => b.set(ref, {
-          date: tx.date,
-          title: tx.title,
-          type: tx.type,
-          amount: Math.abs(Number(tx.amount) || 0),
-          category: tx.category || 'other',
-          accountId: nextAcc,
-          toAccountId: tx.type === 'transfer' ? nextTo : null,
-          method: tx.method || 'UPI',
-          notes: tx.notes || '',
-        }));
-      }
-    });
-  }
-
-  ops.push(b => b.delete(doc(state.db, 'artifacts', state.appId, 'users', uid, 'accounts', deleteId)));
-  await commitChunkedOps(ops);
-}
-
-function buildTxPayload(tx) {
-  return {
-    date: tx.date,
-    title: tx.title,
-    type: tx.type,
-    amount: Math.abs(Number(tx.amount) || 0),
-    category: tx.type === 'transfer' ? 'other' : (tx.category || 'other'),
-    accountId: tx.accountId || getDefaultAccountId(),
-    toAccountId: tx.type === 'transfer' ? (tx.toAccountId || null) : null,
-    method: tx.type === 'transfer' ? 'Transfer' : (tx.method || 'UPI'),
-    notes: tx.notes || '',
-  };
-}
-
-async function saveTransaction(tx) {
-  await setDoc(doc(state.db, 'artifacts', state.appId, 'users', state.user.uid, 'transactions', tx.id), buildTxPayload(tx));
-}
-
-async function saveTransactionsBatch(list) {
-  const uid = state.user.uid;
-  await commitChunkedOps(
-    list.map(tx => b => b.set(doc(state.db, 'artifacts', state.appId, 'users', uid, 'transactions', tx.id), buildTxPayload(tx)))
-  );
-}
-
-async function deleteTransaction(txId) {
-  await deleteDoc(doc(state.db, 'artifacts', state.appId, 'users', state.user.uid, 'transactions', txId));
-}
-
-async function saveBudgetsMap(map) {
-  const uid = state.user.uid;
-  await commitChunkedOps(
-    CATEGORIES.filter(c => c.type !== 'income').map(cat => {
-      const ref = doc(state.db, 'artifacts', state.appId, 'users', uid, 'budgets', cat.id);
-      const v = Number(map[cat.id]) || 0;
-      return v > 0 ? b => b.set(ref, { limit: v }) : b => b.delete(ref);
-    })
-  );
-}
-
-/* ============================================================================
-   6. ANALYTICS & RECONCILIATION ENGINE
-   ============================================================================ */
-function computeAccountLiveStats(accountId) {
-  const acc = state.accounts.find(a => a.id === accountId);
-  const opening = Number(acc?.openingBalance) || 0;
-  let net = 0;
-  state.transactions.forEach(tx => {
-    const amt = Math.abs(Number(tx.amount) || 0);
-    const src = resolveAccountId(tx);
-    if (tx.type === 'income' && src === accountId) net += amt;
-    else if (tx.type === 'expense' && src === accountId) net -= amt;
-    else if (tx.type === 'transfer') {
-      if (src === accountId) net -= amt;
-      if (tx.toAccountId === accountId) net += amt;
-    }
-  });
-  return { opening, net, current: opening + net };
-}
-
-function getTxDeltaForScope(tx, scopeId) {
-  const amt = Math.abs(Number(tx.amount) || 0);
-  const src = resolveAccountId(tx);
-  if (scopeId === 'all') return tx.type === 'income' ? amt : tx.type === 'expense' ? -amt : 0;
-  if (tx.type === 'income' && src === scopeId) return amt;
-  if (tx.type === 'expense' && src === scopeId) return -amt;
-  if (tx.type === 'transfer') return (src === scopeId ? -amt : 0) + (tx.toAccountId === scopeId ? amt : 0);
-  return 0;
-}
-
-function isTxInAccountScope(tx, scopeId) {
-  return scopeId === 'all' || resolveAccountId(tx) === scopeId || (tx.type === 'transfer' && tx.toAccountId === scopeId);
-}
-
-function buildTimeBuckets(gran) {
-  const now = new Date();
-  const buckets = [];
-  if (gran === 'day') {
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      const ymd = toLocalYMD(d);
-      buckets.push({
-        key: ymd,
-        label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
-        shortLabel: String(d.getDate()),
-        startYMD: ymd,
-        endYMD: ymd,
-        income: 0,
-        spend: 0,
-        periodNet: 0,
-        closingBalance: 0,
-      });
-    }
-  } else if (gran === 'month') {
-    for (let i = 5; i >= 0; i--) {
-      const s = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const e = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
-      buckets.push({
-        key: `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}`,
-        label: s.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }),
-        shortLabel: s.toLocaleDateString('en-IN', { month: 'short' }),
-        startYMD: toLocalYMD(s),
-        endYMD: toLocalYMD(e),
-        income: 0,
-        spend: 0,
-        periodNet: 0,
-        closingBalance: 0,
-      });
-    }
-  } else {
-    for (let i = 4; i >= 0; i--) {
-      const yr = now.getFullYear() - i;
-      buckets.push({
-        key: String(yr),
-        label: String(yr),
-        shortLabel: String(yr),
-        startYMD: `${yr}-01-01`,
-        endYMD: `${yr}-12-31`,
-        income: 0,
-        spend: 0,
-        periodNet: 0,
-        closingBalance: 0,
-      });
-    }
-  }
-  return buckets;
-}
-
-function computeAnalytics() {
-  const scopeId = state.selectedAccountId;
-  const gran = state.granularity;
-  const buckets = buildTimeBuckets(gran);
-  const rangeName = gran === 'day' ? '14-Day' : gran === 'month' ? '6-Month' : '5-Year';
-
-  const openingBalance = scopeId === 'all'
-    ? state.accounts.reduce((s, a) => s + (Number(a.openingBalance) || 0), 0)
-    : (Number(state.accounts.find(a => a.id === scopeId)?.openingBalance) || 0);
-
-  const firstStart = buckets[0].startYMD;
-  const lastEnd = buckets[buckets.length - 1].endYMD;
-
-  let priorNet = 0;
-  let totalAllTimeNet = 0;
-  let periodIncome = 0;
-  let periodSpend = 0;
-  let periodIncomeCount = 0;
-  let periodSpendCount = 0;
-
-  const categoryTotals = {};
-  const curMonth = todayLocalYMD().slice(0, 7);
-  const curMonthCats = {};
-  const timeframeTxs = [];
-
-  state.transactions.forEach(tx => {
-    if (!isTxInAccountScope(tx, scopeId)) return;
-    const amt = Math.abs(Number(tx.amount) || 0);
-    const delta = getTxDeltaForScope(tx, scopeId);
-    totalAllTimeNet += delta;
-
-    if (tx.type === 'expense' && (tx.date || '').startsWith(curMonth)) {
-      const cid = CATEGORY_MAP[tx.category] ? tx.category : 'other';
-      curMonthCats[cid] = (curMonthCats[cid] || 0) + amt;
+    *, *::before, *::after {
+      box-sizing: border-box;
     }
 
-    if (tx.date < firstStart) {
-      priorNet += delta;
-    } else if (tx.date <= lastEnd) {
-      timeframeTxs.push(tx);
-      const b = buckets.find(bk => tx.date >= bk.startYMD && tx.date <= bk.endYMD);
-      if (b) {
-        b.periodNet += delta;
-        if (tx.type === 'income') {
-          b.income += amt;
-          periodIncome += amt;
-          periodIncomeCount++;
-        } else if (tx.type === 'expense') {
-          b.spend += amt;
-          periodSpend += amt;
-          periodSpendCount++;
-          const cid = CATEGORY_MAP[tx.category] ? tx.category : 'other';
-          categoryTotals[cid] = (categoryTotals[cid] || 0) + amt;
-        }
-      }
+    [hidden],
+    .is-hidden {
+      display: none !important;
     }
-  });
 
-  let running = openingBalance + priorNet;
-  buckets.forEach(b => {
-    running += b.periodNet;
-    b.closingBalance = running;
-  });
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
 
-  const rankedCategories = Object.entries(categoryTotals)
-    .map(([id, total]) => ({
-      ...(CATEGORY_MAP[id] || CATEGORY_MAP.other),
-      total,
-      monthSpend: curMonthCats[id] || 0,
-      budget: Number(state.budgets[id]) || 0,
-    }))
-    .sort((a, b) => b.total - a.total);
+    /* Disable long-press text selection on UI while keeping inputs editable */
+    html, body, button, a, svg {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input, textarea, select {
+      -webkit-user-select: text;
+      -moz-user-select: text;
+      -ms-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
 
-  if (state.selectedCategoryFilter && !rankedCategories.some(c => c.id === state.selectedCategoryFilter)) {
-    state.selectedCategoryFilter = null;
-  }
+    /* Auth Gate Layout & Controls */
+    .auth-gate {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+    }
+    .auth-wrap {
+      width: 100%;
+      max-width: 26rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+    .auth-head {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .auth-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--saffron-500);
+      color: var(--text-on-accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 24px -10px rgba(255, 153, 51, 0.45);
+    }
+    .auth-title {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+    }
+    .auth-sub {
+      margin: 0;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .auth-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      box-shadow: var(--shadow-card);
+    }
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .auth-label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 0.35rem;
+    }
+    .auth-id-group {
+      display: flex;
+      align-items: stretch;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+    }
+    .auth-id-group:focus-within {
+      border-color: var(--saffron-500);
+      box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2);
+    }
+    .auth-id-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: #FFFFFF;
+      font: inherit;
+      font-size: 0.875rem;
+      padding: 0.65rem 0.85rem;
+      outline: none;
+    }
+    .auth-id-suffix {
+      display: flex;
+      align-items: center;
+      padding: 0 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--saffron-400);
+      background: var(--bg-elevated);
+      border-left: 1px solid var(--border-hairline);
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .auth-hint {
+      margin: 0.35rem 0 0;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+    .auth-pwd-wrap {
+      position: relative;
+    }
+    .auth-pwd-input {
+      width: 100%;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: #FFFFFF;
+      font: inherit;
+      font-size: 0.875rem;
+      padding: 0.65rem 2.75rem 0.65rem 0.85rem;
+      outline: none;
+    }
+    .auth-pwd-input:focus {
+      border-color: var(--saffron-500);
+      box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2);
+    }
+    .auth-pwd-toggle {
+      position: absolute;
+      right: 0.5rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .auth-pwd-toggle:hover {
+      color: #FFFFFF;
+    }
+    .auth-submit {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      border: 0;
+      border-radius: var(--radius-md);
+      padding: 0.7rem 1rem;
+      background: var(--saffron-500);
+      color: var(--text-on-accent);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
+    }
+    .auth-submit:hover:not(:disabled) {
+      background: var(--saffron-400);
+    }
+    .auth-submit:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .auth-spinner {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 2px solid rgba(7, 10, 15, 0.28);
+      border-top-color: #070A0F;
+      animation: lcSpin 0.7s linear infinite;
+    }
+    @keyframes lcSpin {
+      to { transform: rotate(360deg); }
+    }
+    .auth-error {
+      border-radius: var(--radius-md);
+      padding: 0.65rem 0.85rem;
+      font-size: 0.75rem;
+      line-height: 1.45;
+      background: rgba(244, 63, 94, 0.12);
+      border: 1px solid rgba(244, 63, 94, 0.32);
+      color: var(--rose-300);
+    }
+    .auth-foot {
+      padding-top: 0.75rem;
+      border-top: 1px solid rgba(30, 41, 59, 0.88);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+    .auth-conn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .auth-conn-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--saffron-500);
+    }
+  </style>
 
-  return (state.computed = {
-    scopeId,
-    granularity: gran,
-    rangeName,
-    openingBalance,
-    totalAllTimeNet,
-    currentBalance: openingBalance + totalAllTimeNet,
-    periodIncome,
-    periodSpend,
-    periodIncomeCount,
-    periodSpendCount,
-    buckets,
-    rankedCategories,
-    scopedTxs: timeframeTxs,
-  });
-}
+  <!-- Full Dashboard Stylesheet -->
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
 
-function getFilteredLedgerTxs(data) {
-  const q = state.ledgerSearch.trim().toLowerCase();
-  return data.scopedTxs
-    .filter(tx => {
-      if (state.ledgerTypeFilter !== 'all' && tx.type !== state.ledgerTypeFilter) return false;
-      if (state.selectedCategoryFilter && (tx.type !== 'expense' || (tx.category || 'other') !== state.selectedCategoryFilter)) return false;
-      if (q && !`${tx.title || ''} ${tx.notes || ''} ${tx.method || ''} ${CATEGORY_MAP[tx.category]?.label || ''}`.toLowerCase().includes(q)) return false;
-      return true;
-    })
-    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.id || '').localeCompare(a.id || ''));
-}
-
-/* ============================================================================
-   7. RENDERERS
-   ============================================================================ */
-function renderAll() {
-  if (!state.user) return;
-  const data = computeAnalytics();
-  renderAccountsStrip();
-  syncMasterScopeControls();
-  renderKPIs(data);
-  renderBalanceTrendChart(data);
-  renderInOutBarChart(data);
-  renderCategoryDonut(data);
-  renderLedger(data);
-
-  const accModal = document.getElementById('accountsModal');
-  if (accModal && !accModal.classList.contains('is-hidden')) {
-    renderAccountsManagerList();
-  }
-}
-
-function renderAccountsStrip() {
-  const c = document.getElementById('accountsStrip');
-  setVisible(document.getElementById('emptyOnboardingBanner'), state.accountsLoaded && state.accounts.length === 0);
-
-  const allNet = state.accounts.reduce((s, a) => s + computeAccountLiveStats(a.id).current, 0);
-  let html = `
-    <button type="button" data-acc-chip="all" class="acc-chip ${state.selectedAccountId === 'all' ? 'is-active' : ''}">
-      <div class="acc-chip__head">
-        <span class="acc-chip__name acc-chip__name--upper">All Accounts</span>
-        <span class="acc-chip__type">${state.accounts.length}</span>
-      </div>
-      <div class="acc-chip__bal-row"><span class="acc-chip__bal">${fmtINR(allNet)}</span></div>
-    </button>
-  `;
-
-  state.accounts.forEach(acc => {
-    const st = computeAccountLiveStats(acc.id);
-    const m = maskAccountNumber(acc.accountNumber);
-    html += `
-      <button type="button" data-acc-chip="${escapeHtml(acc.id)}" class="acc-chip ${state.selectedAccountId === acc.id ? 'is-active' : ''}">
-        <div class="acc-chip__head">
-          <span class="acc-chip__name">${escapeHtml(acc.name)}</span>
-          <span class="acc-chip__type">${escapeHtml(acc.type || 'Bank')}</span>
+  <!-- ==================== STRICT FIREBASE LOGIN GATE (SIGN-IN ONLY) ==================== -->
+  <section id="authGate" class="auth-gate" aria-label="Sign in">
+    <div class="auth-wrap">
+      <div class="auth-head">
+        <div class="auth-logo">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 17l5-5 4 4 7-8" />
+            <path d="M16 8h4v4" />
+          </svg>
         </div>
-        <div class="acc-chip__bal-row">
-          <span class="acc-chip__bal">${fmtINR(st.current)}</span>
-          ${m ? `<span class="acc-chip__mask">${escapeHtml(m)}</span>` : ''}
-        </div>
-      </button>
-    `;
-  });
-
-  html += `
-    <button type="button" id="stripAddAccBtn" class="acc-chip--add">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-      </svg>
-      <span>${state.accounts.length === 0 ? 'Add First Account' : 'Add Account'}</span>
-    </button>
-  `;
-
-  c.innerHTML = html;
-  c.querySelectorAll('.acc-chip').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.selectedAccountId = btn.dataset.accChip;
-      state.lastScrubIdx = -1;
-      state.pinnedScrubIdx = null;
-      renderAll();
-    });
-  });
-
-  document.getElementById('stripAddAccBtn')?.addEventListener('click', openAccountsModal);
-  const inh = state.accounts.find(a => a.id === getInheritedAccountId());
-  document.getElementById('inheritedContextHint').innerHTML = inh
-    ? `New entries default to <strong>${escapeHtml(formatAccountDisplayName(inh))}</strong>`
-    : 'Add an account to start logging';
-}
-
-function syncMasterScopeControls() {
-  const opts = state.accounts
-    .map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(formatAccountDisplayName(a))}</option>`)
-    .join('');
-
-  const cs = document.getElementById('chartAccountSelect');
-  if (cs) {
-    cs.innerHTML = '<option value="all">All accounts</option>' + opts;
-    cs.value = state.selectedAccountId;
-  }
-
-  const ss = document.getElementById('smsImportAccountSelect');
-  if (ss) {
-    ss.innerHTML = opts || '<option value="">No accounts yet</option>';
-    const inh = getInheritedAccountId();
-    if (state.accounts.some(a => a.id === inh)) ss.value = inh;
-  }
-
-  document.querySelectorAll('.granularity-btn').forEach(b => {
-    b.classList.toggle('is-active', b.dataset.granularity === state.granularity);
-  });
-}
-
-function renderKPIs(d) {
-  document.getElementById('reconcileSubLabel').textContent =
-    `Opening ${fmtINR(d.openingBalance)} ${d.totalAllTimeNet >= 0 ? '+' : '-'} Net ${fmtINR(Math.abs(d.totalAllTimeNet))}`;
-  document.getElementById('kpiIncomeLabel').textContent = `${d.rangeName} Income`;
-  document.getElementById('kpiSpendLabel').textContent = `${d.rangeName} Spend`;
-  document.getElementById('kpiNetLabel').textContent = `${d.rangeName} Net Flow`;
-  document.getElementById('kpiIncome').textContent = fmtINR(d.periodIncome);
-  document.getElementById('kpiIncomeSub').textContent = `${d.periodIncomeCount} credit${d.periodIncomeCount === 1 ? '' : 's'} in range`;
-  document.getElementById('kpiSpend').textContent = fmtINR(d.periodSpend);
-  document.getElementById('kpiSpendSub').textContent = `${d.periodSpendCount} debit${d.periodSpendCount === 1 ? '' : 's'} in range`;
-
-  const net = d.periodIncome - d.periodSpend;
-  const netEl = document.getElementById('kpiNet');
-  netEl.textContent = `${net > 0 ? '+' : ''}${fmtINR(net)}`;
-  netEl.className = 'kpi-card__value ' + (net > 0 ? 'text-income' : net < 0 ? 'text-expense' : '');
-  document.getElementById('kpiNetSub').textContent = net >= 0 ? 'Surplus saved' : 'Outflow exceeded income';
-
-  const rate = d.periodIncome > 0 ? Math.round((net / d.periodIncome) * 100) : 0;
-  document.getElementById('kpiSavingsRate').textContent = `${rate}%`;
-  document.getElementById('kpiSavingsSub').textContent = d.periodIncome > 0
-    ? `Retained of ${fmtINR(d.periodIncome, true)}`
-    : 'Log income to calculate';
-
-  const b = document.getElementById('kpiSavingsBadge');
-  if (d.periodIncome === 0 && d.periodSpend === 0) {
-    b.textContent = 'No Activity';
-    b.className = 'pill pill--neutral';
-  } else if (rate >= 25) {
-    b.textContent = 'Healthy';
-    b.className = 'pill pill--healthy';
-  } else if (rate >= 0) {
-    b.textContent = 'Steady';
-    b.className = 'pill pill--steady';
-  } else {
-    b.textContent = 'Deficit';
-    b.className = 'pill pill--deficit';
-  }
-}
-
-/* ============================================================================
-   8. CENTER-LOCKED SWIPE-TO-SCRUB BALANCE TREND CHART (Exact Hermite Spline)
-   ============================================================================ */
-function computeMonotoneSpline(pts) {
-  const n = pts.length;
-  if (n === 0) return { path: '', tangents: [] };
-  if (n === 1) return { path: `M ${pts[0].x} ${pts[0].y}`, tangents: [0] };
-  if (n === 2) {
-    const dx = pts[1].x - pts[0].x;
-    const sl = dx ? (pts[1].y - pts[0].y) / dx : 0;
-    return {
-      path: `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)} L ${pts[1].x.toFixed(2)} ${pts[1].y.toFixed(2)}`,
-      tangents: [sl, sl],
-    };
-  }
-
-  const dx = [];
-  const dy = [];
-  const slope = [];
-  const m = new Array(n);
-
-  for (let i = 0; i < n - 1; i++) {
-    dx[i] = pts[i + 1].x - pts[i].x;
-    dy[i] = pts[i + 1].y - pts[i].y;
-    slope[i] = dx[i] ? dy[i] / dx[i] : 0;
-  }
-
-  m[0] = slope[0];
-  m[n - 1] = slope[n - 2];
-  for (let i = 1; i < n - 1; i++) {
-    m[i] = slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2;
-  }
-
-  for (let i = 0; i < n - 1; i++) {
-    if (!slope[i]) {
-      m[i] = 0;
-      m[i + 1] = 0;
-    } else {
-      const h = Math.hypot(m[i] / slope[i], m[i + 1] / slope[i]);
-      if (h > 3) {
-        const t = 3 / h;
-        m[i] *= t;
-        m[i + 1] *= t;
-      }
-    }
-  }
-
-  let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
-  for (let i = 0; i < n - 1; i++) {
-    const s = dx[i] / 3;
-    d += ` C ${(pts[i].x + s).toFixed(2)} ${(pts[i].y + m[i] * s).toFixed(2)}, ${(pts[i + 1].x - s).toFixed(2)} ${(pts[i + 1].y - m[i + 1] * s).toFixed(2)}, ${pts[i + 1].x.toFixed(2)} ${pts[i + 1].y.toFixed(2)}`;
-  }
-  return { path: d, tangents: m };
-}
-
-function evalSplineY(pts, tangents, floatIdx) {
-  const n = pts.length;
-  if (!n) return 0;
-  if (n === 1 || floatIdx <= 0) return pts[0].y;
-  if (floatIdx >= n - 1) return pts[n - 1].y;
-  const i = Math.floor(floatIdx);
-  const t = floatIdx - i;
-  const p0 = pts[i];
-  const p1 = pts[i + 1];
-  const dx = p1.x - p0.x;
-  const m0 = tangents[i] || 0;
-  const m1 = tangents[i + 1] || 0;
-  const t2 = t * t;
-  const t3 = t2 * t;
-  return (2 * t3 - 3 * t2 + 1) * p0.y
-    + (t3 - 2 * t2 + t) * dx * m0
-    + (-2 * t3 + 3 * t2) * p1.y
-    + (t3 - t2) * dx * m1;
-}
-
-function getFutureGhostLabels(gran) {
-  const now = new Date();
-  if (gran === 'day') {
-    return [1, 2].map(offset => String(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset).getDate()));
-  }
-  if (gran === 'month') {
-    return [1, 2].map(offset => new Date(now.getFullYear(), now.getMonth() + offset, 1).toLocaleDateString('en-IN', { month: 'short' }));
-  }
-  return [1, 2].map(offset => String(now.getFullYear() + offset));
-}
-
-function renderBalanceTrendChart(data) {
-  const container = document.getElementById('balanceChartContainer');
-  const svg = document.getElementById('balanceChartSvg');
-  const buckets = data.buckets;
-
-  if (state.snapAnimId) {
-    cancelAnimationFrame(state.snapAnimId);
-    state.snapAnimId = null;
-  }
-
-  const W = Math.max(300, Math.round(container.clientWidth || 560));
-  const H = Math.max(216, Math.round(container.clientHeight || 236));
-  const pad = { top: 22, bottom: 50 };
-  const plotH = H - pad.top - pad.bottom;
-  const centerX = W / 2;
-  const spacing = Math.max(72, Math.min(108, W / 4.2));
-  const axisY = H - 17;
-  const capW = W < 400 ? 38 : 44;
-
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-
-  const vals = buckets.map(b => b.closingBalance);
-  const avgVal = vals.reduce((s, v) => s + v, 0) / (vals.length || 1);
-  let minV = Math.min(...vals, avgVal);
-  let maxV = Math.max(...vals, avgVal);
-
-  if (minV === maxV) {
-    const sp = Math.max(1000, Math.abs(minV) * 0.2);
-    minV -= sp;
-    maxV += sp;
-  } else {
-    const sp = maxV - minV;
-    minV -= sp * 0.22;
-    maxV += sp * 0.18;
-  }
-
-  const yFor = v => pad.top + plotH - ((v - minV) / (maxV - minV)) * plotH;
-  const avgY = Math.max(pad.top + 14, Math.min(pad.top + plotH - 14, yFor(avgVal)));
-  const avgText = `AVG.${fmtAvgBadgeINR(avgVal)}`;
-  const avgPillW = Math.max(78, avgText.length * 7.2 + 20);
-
-  const pts = buckets.map((b, i) => ({ x: i * spacing, y: yFor(b.closingBalance), bucket: b }));
-  const spline = computeMonotoneSpline(pts);
-
-  const activeIdx = (state.pinnedScrubIdx !== null && state.pinnedScrubIdx >= 0 && state.pinnedScrubIdx < pts.length)
-    ? state.pinnedScrubIdx
-    : pts.length - 1;
-
-  const translateX = centerX - pts[activeIdx].x;
-  const ap = pts[activeIdx];
-  const pText = ap.bucket.shortLabel;
-  const pW = Math.max(56, pText.length * 8 + 24);
-
-  const xLabels = pts.map((p, i) =>
-    `<text data-axis-idx="${i}" x="${p.x}" y="${axisY + 4}" text-anchor="middle" fill="#94A3B8" font-size="12.5" font-weight="500" style="cursor:pointer">${escapeHtml(p.bucket.shortLabel)}</text>`
-  ).join('');
-
-  // Subtle dimmed future ticks to the right of the latest real period (matches reference layout)
-  const futureLabels = getFutureGhostLabels(data.granularity).map((lbl, idx) =>
-    `<text x="${(pts.length + idx) * spacing}" y="${axisY + 4}" text-anchor="middle" fill="#475569" font-size="12.5" font-weight="500" pointer-events="none">${escapeHtml(lbl)}</text>`
-  ).join('');
-
-  svg.innerHTML = `
-    <defs>
-      <linearGradient id="sgCurve" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#FF9933" stop-opacity="0.35"/>
-        <stop offset="40%" stop-color="#FF9933" stop-opacity="0.95"/>
-        <stop offset="100%" stop-color="#FFB347" stop-opacity="1"/>
-      </linearGradient>
-      <linearGradient id="leftEdgeFade" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#0E131B" stop-opacity="1"/>
-        <stop offset="100%" stop-color="#0E131B" stop-opacity="0"/>
-      </linearGradient>
-      <linearGradient id="rightEdgeFade" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#0E131B" stop-opacity="0"/>
-        <stop offset="100%" stop-color="#0E131B" stop-opacity="1"/>
-      </linearGradient>
-      <filter id="saffronDotGlow" x="-40%" y="-40%" width="180%" height="180%">
-        <feGaussianBlur stdDeviation="3" result="blur"/>
-        <feMerge>
-          <feMergeNode in="blur"/>
-          <feMergeNode in="SourceGraphic"/>
-        </feMerge>
-      </filter>
-    </defs>
-
-    <!-- Faint dashed average reference line -->
-    <line x1="${avgPillW + 8}" y1="${avgY}" x2="${W - 4}" y2="${avgY}"
-      stroke="rgba(148,163,184,0.2)" stroke-width="1.2" stroke-dasharray="4 6"/>
-
-    <!-- Fixed Center Vertical Highlight Capsule -->
-    <rect id="scrubPillBg"
-      x="${centerX - capW / 2}" y="${pad.top - 6}"
-      width="${capW}" height="${plotH + 10}" rx="${capW / 2}"
-      fill="rgba(148,163,184,0.13)"/>
-
-    <!-- Sliding Curve + X-Axis Labels -->
-    <g id="chartSlideGroup" transform="translate(${translateX.toFixed(2)}, 0)">
-      <path d="${spline.path}" fill="none" stroke="url(#sgCurve)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-      ${xLabels}
-      ${futureLabels}
-    </g>
-
-    <!-- Soft Edge-Fade Overlays (hardware-safe across all mobile browsers) -->
-    <rect x="0" y="0" width="28" height="${H}" fill="url(#leftEdgeFade)" pointer-events="none"/>
-    <rect x="${W - 28}" y="0" width="28" height="${H}" fill="url(#rightEdgeFade)" pointer-events="none"/>
-
-    <!-- Fixed Left AVG Pill -->
-    <g id="avgPillGroup">
-      <rect x="4" y="${avgY - 12}" width="${avgPillW}" height="24" rx="12" fill="#8E94A0"/>
-      <text x="${4 + avgPillW / 2}" y="${avgY + 3.8}" text-anchor="middle" fill="#070A0F" font-size="11" font-weight="700">${escapeHtml(avgText)}</text>
-    </g>
-
-    <!-- Fixed Center Active Glowing Node -->
-    <circle id="scrubDotGlow" cx="${centerX}" cy="${ap.y}" r="13" fill="rgba(255,153,51,0.22)"/>
-    <circle id="scrubDot" cx="${centerX}" cy="${ap.y}" r="7" fill="#FF9933" stroke="#0E131B" stroke-width="3" filter="url(#saffronDotGlow)"/>
-
-    <!-- Fixed Center Saffron X-Axis Pill -->
-    <g id="activeAxisPillGroup" transform="translate(${centerX}, ${axisY})">
-      <rect id="activeAxisPillRect" x="${-pW / 2}" y="-13.5" width="${pW}" height="27" rx="13.5" fill="#FF9933"/>
-      <text id="activeAxisPillText" x="0" y="4.3" text-anchor="middle" fill="#070A0F" font-size="12.5" font-weight="700">${escapeHtml(pText)}</text>
-    </g>
-  `;
-
-  container._chartMeta = {
-    pts,
-    tangents: spline.tangents,
-    W,
-    H,
-    centerX,
-    spacing,
-    axisY,
-    currentTx: translateX,
-    minTx: centerX - pts[pts.length - 1].x,
-    maxTx: centerX,
-  };
-
-  container.setAttribute('aria-valuemin', '0');
-  container.setAttribute('aria-valuemax', String(pts.length - 1));
-
-  applyChartSlideFrame(translateX, true, false);
-}
-
-function applyChartSlideFrame(tx, forceReadout = false, animateDial = true) {
-  const c = document.getElementById('balanceChartContainer');
-  const m = c?._chartMeta;
-  if (!m || !m.pts.length) return;
-
-  m.currentTx = tx;
-
-  const slideGroup = document.getElementById('chartSlideGroup');
-  if (slideGroup) {
-    slideGroup.setAttribute('transform', `translate(${tx.toFixed(2)}, 0)`);
-  }
-
-  // Exact continuous index under centerX
-  const rawFloatIdx = (m.centerX - tx) / m.spacing;
-  const clampedFloat = Math.max(0, Math.min(m.pts.length - 1, rawFloatIdx));
-  const idx = Math.round(clampedFloat);
-  const p = m.pts[idx];
-
-  // Glue glowing center dot to the exact monotone spline curve
-  const splineY = evalSplineY(m.pts, m.tangents, clampedFloat);
-  document.getElementById('scrubDot')?.setAttribute('cy', splineY.toFixed(2));
-  document.getElementById('scrubDotGlow')?.setAttribute('cy', splineY.toFixed(2));
-
-  // Smoothly fade X-axis labels as they pass behind the fixed center Saffron pill
-  const pillW = Math.max(56, p.bucket.shortLabel.length * 8 + 24);
-  const fadeInner = pillW / 2 + 4;
-  const fadeOuter = pillW / 2 + 24;
-
-  document.getElementById('balanceChartSvg')?.querySelectorAll('text[data-axis-idx]').forEach(el => {
-    const screenX = Number(el.getAttribute('x')) + tx;
-    const dist = Math.abs(screenX - m.centerX);
-    let op = 1;
-    if (dist <= fadeInner) op = 0;
-    else if (dist < fadeOuter) op = (dist - fadeInner) / (fadeOuter - fadeInner);
-    el.style.opacity = op.toFixed(2);
-  });
-
-  if (state.lastScrubIdx !== idx || forceReadout) {
-    state.lastScrubIdx = idx;
-    const lb = p.bucket.shortLabel;
-    const w = Math.max(56, lb.length * 8 + 24);
-    const ag = document.getElementById('activeAxisPillGroup');
-    const ar = document.getElementById('activeAxisPillRect');
-    const at = document.getElementById('activeAxisPillText');
-    if (ag && ar && at) {
-      ag.setAttribute('transform', `translate(${m.centerX}, ${m.axisY})`);
-      ar.setAttribute('x', (-w / 2).toFixed(1));
-      ar.setAttribute('width', w.toFixed(1));
-      at.textContent = lb;
-    }
-
-    const isLast = idx === m.pts.length - 1;
-    const dv = isLast && state.computed ? state.computed.currentBalance : p.bucket.closingBalance;
-    const formatted = fmtINR(dv);
-
-    setHeroDialValue(formatted, animateDial);
-    document.getElementById('scrubLabel').textContent =
-      `${p.bucket.label} • ${isLast ? 'Closing' : 'Net'} (${p.bucket.periodNet >= 0 ? '+' : ''}${fmtINR(p.bucket.periodNet, true)})`;
-
-    c.setAttribute('aria-valuenow', String(idx));
-    c.setAttribute('aria-valuetext', `${p.bucket.label}: ${formatted}`);
-  }
-}
-
-function animateChartToIndex(targetIdx, duration = 260) {
-  const c = document.getElementById('balanceChartContainer');
-  const m = c?._chartMeta;
-  if (!m || !m.pts.length) return;
-
-  const clampedIdx = Math.max(0, Math.min(m.pts.length - 1, targetIdx));
-  state.pinnedScrubIdx = clampedIdx;
-
-  const startTx = m.currentTx;
-  const endTx = m.centerX - m.pts[clampedIdx].x;
-
-  if (state.snapAnimId) {
-    cancelAnimationFrame(state.snapAnimId);
-    state.snapAnimId = null;
-  }
-
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (reducedMotion || Math.abs(endTx - startTx) < 0.5) {
-    applyChartSlideFrame(endTx, true, true);
-    return;
-  }
-
-  const startTime = performance.now();
-  const step = (now) => {
-    const t = Math.min(1, (now - startTime) / duration);
-    // Ease-out cubic for silky native-feeling deceleration
-    const eased = 1 - Math.pow(1 - t, 3);
-    const curTx = startTx + (endTx - startTx) * eased;
-    applyChartSlideFrame(curTx, t === 1, true);
-    if (t < 1) {
-      state.snapAnimId = requestAnimationFrame(step);
-    } else {
-      state.snapAnimId = null;
-    }
-  };
-  state.snapAnimId = requestAnimationFrame(step);
-}
-
-/* ---------- INCOME VS OUTFLOW BAR CHART ---------- */
-function renderInOutBarChart(data) {
-  const container = document.getElementById('inOutChartContainer');
-  const svg = document.getElementById('inOutChartSvg');
-  const buckets = data.buckets;
-
-  const W = Math.max(280, Math.round(container.clientWidth || 420));
-  const H = Math.max(216, Math.round(container.clientHeight || 240));
-  const pad = { top: 18, right: 10, bottom: 28, left: 48 };
-  const plotW = W - pad.left - pad.right;
-  const plotH = H - pad.top - pad.bottom;
-
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-
-  const maxVal = Math.max(1000, ...buckets.flatMap(b => [b.income, b.spend]));
-  const gw = plotW / buckets.length;
-  const bw = Math.max(4, Math.min(16, gw * 0.34));
-  const gap = Math.max(2, bw * 0.22);
-
-  let grid = '';
-  for (let g = 0; g <= 3; g++) {
-    const r = g / 3;
-    const y = pad.top + r * plotH;
-    grid += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="rgba(148,163,184,0.1)" stroke-dasharray="3 4"/><text x="${pad.left - 8}" y="${y + 3.5}" text-anchor="end" fill="#94A3B8" font-size="11">${escapeHtml(fmtINR(maxVal * (1 - r), true))}</text>`;
-  }
-
-  const step = buckets.length > 8 ? (W < 380 ? 3 : 2) : 1;
-  const bars = buckets.map((b, i) => {
-    const cx = pad.left + i * gw + gw / 2;
-    const ih = (b.income / maxVal) * plotH;
-    const oh = (b.spend / maxVal) * plotH;
-    const lbl = (i % step === 0 || i === buckets.length - 1)
-      ? `<text x="${cx}" y="${H - 6}" text-anchor="middle" fill="#94A3B8" font-size="11">${escapeHtml(b.shortLabel)}</text>`
-      : '';
-    return `<g class="inout-group" style="cursor:pointer" data-idx="${i}"><rect x="${pad.left + i * gw}" y="${pad.top}" width="${gw}" height="${plotH}" fill="transparent"/><rect x="${cx - bw - gap / 2}" y="${pad.top + plotH - ih}" width="${bw}" height="${Math.max(ih, b.income > 0 ? 2 : 0)}" rx="3" fill="#10B981"/><rect x="${cx + gap / 2}" y="${pad.top + plotH - oh}" width="${bw}" height="${Math.max(oh, b.spend > 0 ? 2 : 0)}" rx="3" fill="#F43F5E"/>${lbl}</g>`;
-  }).join('');
-
-  svg.innerHTML = grid + bars;
-  const ro = document.getElementById('inOutHoverReadout');
-  ro.textContent = 'Hover or tap any bucket for exact totals';
-  svg.querySelectorAll('.inout-group').forEach(g => {
-    const fn = () => {
-      const b = buckets[Number(g.dataset.idx)];
-      if (b) ro.innerHTML = `<strong>${escapeHtml(b.label)}:</strong> <span class="text-income">In ${fmtINR(b.income)}</span> &bull; <span class="text-expense">Out ${fmtINR(b.spend)}</span>`;
-    };
-    g.addEventListener('mouseenter', fn);
-    g.addEventListener('click', fn);
-  });
-}
-
-/* ---------- CATEGORY SPENDS DONUT ---------- */
-function renderCategoryDonut(data) {
-  const svg = document.getElementById('categoryDonutSvg');
-  const legend = document.getElementById('categoryLegendList');
-  setVisible(document.getElementById('donutClearFilterBtn'), Boolean(state.selectedCategoryFilter));
-  document.getElementById('donutRangeBadge').textContent = data.rangeName;
-
-  const cats = data.rankedCategories;
-  const total = cats.reduce((s, c) => s + c.total, 0);
-
-  const setCenter = (cid = state.selectedCategoryFilter) => {
-    const l = document.getElementById('donutCenterLabel');
-    const a = document.getElementById('donutCenterAmount');
-    const s = document.getElementById('donutCenterSub');
-    if (cid) {
-      const m = cats.find(c => c.id === cid) || CATEGORY_MAP[cid] || CATEGORY_MAP.other;
-      const v = m.total || 0;
-      l.textContent = m.label;
-      l.style.color = m.color;
-      a.textContent = fmtINR(v);
-      s.textContent = `${total > 0 ? Math.round((v / total) * 100) : 0}% of spend`;
-    } else {
-      l.textContent = 'Total Spend';
-      l.style.color = '';
-      a.textContent = fmtINR(total);
-      s.textContent = cats.length ? `${cats.length} categor${cats.length === 1 ? 'y' : 'ies'}` : 'No spend yet';
-    }
-  };
-
-  const R = 82;
-  const C = 2 * Math.PI * R;
-
-  if (total <= 0) {
-    svg.innerHTML = `<circle cx="110" cy="110" r="${R}" fill="none" stroke="rgba(148,163,184,0.12)" stroke-width="22"/>`;
-    setCenter(null);
-    legend.innerHTML = `<div class="empty-box"><p>No expenses logged in the ${escapeHtml(data.rangeName)} window yet.</p><button type="button" id="donutEmptyLogBtn" class="btn btn--primary btn--sm">+ Log Spend</button></div>`;
-    document.getElementById('donutEmptyLogBtn')?.addEventListener('click', () => openTxModal());
-    return;
-  }
-
-  let html = `<circle cx="110" cy="110" r="${R}" fill="none" stroke="rgba(148,163,184,0.08)" stroke-width="22"/>`;
-  let off = 0;
-
-  cats.forEach(cat => {
-    const arc = (cat.total / total) * C;
-    const gap = cats.length === 1 ? 0 : Math.min(2.4, arc * 0.25);
-    const dash = cats.length === 1 ? C : Math.max(1.5, arc - gap);
-    const sel = state.selectedCategoryFilter === cat.id;
-    html += `<circle class="donut-slice" tabindex="0" role="button" aria-pressed="${sel}" data-cat-id="${escapeHtml(cat.id)}" cx="110" cy="110" r="${R}" fill="none" stroke="${cat.color}" stroke-width="${sel ? 28 : 22}" stroke-dasharray="${dash.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 110 110)" opacity="${state.selectedCategoryFilter && !sel ? 0.28 : 1}"/>`;
-    off += arc;
-  });
-
-  svg.innerHTML = html;
-  setCenter(state.selectedCategoryFilter);
-
-  const toggle = id => {
-    state.selectedCategoryFilter = state.selectedCategoryFilter === id ? null : id;
-    if (state.selectedCategoryFilter && state.ledgerTypeFilter !== 'all' && state.ledgerTypeFilter !== 'expense') {
-      state.ledgerTypeFilter = 'all';
-    }
-    renderAll();
-  };
-
-  svg.querySelectorAll('.donut-slice').forEach(el => {
-    el.addEventListener('mouseenter', () => setCenter(el.dataset.catId));
-    el.addEventListener('mouseleave', () => setCenter(state.selectedCategoryFilter));
-    el.addEventListener('click', () => toggle(el.dataset.catId));
-    el.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggle(el.dataset.catId);
-      }
-    });
-  });
-
-  legend.innerHTML = cats.map(cat => {
-    const pct = Math.round((cat.total / total) * 100);
-    let bh = '';
-    if (cat.budget > 0) {
-      const rp = Math.round((cat.monthSpend / cat.budget) * 100);
-      const bp = Math.min(100, rp);
-      const over = cat.monthSpend > cat.budget;
-      bh = `<div class="budget-bar"><div class="budget-bar__meta"><span class="${over ? 'text-expense' : ''}">This Month: ${fmtINR(cat.monthSpend)} / ${fmtINR(cat.budget)}</span><span class="${over ? 'text-expense' : ''}">${rp}%</span></div><div class="budget-bar__track"><div class="budget-bar__fill ${over ? 'budget-bar__fill--over' : bp >= 85 ? 'budget-bar__fill--warn' : 'budget-bar__fill--ok'}" style="width:${bp}%"></div></div></div>`;
-    }
-    return `<button type="button" data-cat-row="${escapeHtml(cat.id)}" class="cat-legend-row ${state.selectedCategoryFilter === cat.id ? 'is-selected' : ''}"><div class="cat-legend-row__top"><div class="cat-legend-row__left"><span class="cat-icon-box" style="background:${cat.color}20;color:${cat.color}"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${cat.icon}"/></svg></span><div class="min-w-0"><div class="cat-legend-row__name">${escapeHtml(cat.label)}</div><div class="cat-legend-row__share">${pct}% share</div></div></div><div class="cat-legend-row__amt">${fmtINR(cat.total)}</div></div>${bh}</button>`;
-  }).join('');
-
-  legend.querySelectorAll('.cat-legend-row').forEach(b => {
-    b.addEventListener('mouseenter', () => setCenter(b.dataset.catRow));
-    b.addEventListener('mouseleave', () => setCenter(state.selectedCategoryFilter));
-    b.addEventListener('click', () => toggle(b.dataset.catRow));
-  });
-}
-
-/* ---------- TRANSACTIONS LEDGER ---------- */
-function renderLedger(data) {
-  const list = document.getElementById('ledgerList');
-  const chip = document.getElementById('activeCategoryChip');
-  document.getElementById('ledgerRangeBadge').textContent = data.rangeName;
-  setVisible(chip, Boolean(state.selectedCategoryFilter));
-  if (state.selectedCategoryFilter) {
-    document.getElementById('activeCategoryChipText').textContent =
-      CATEGORY_MAP[state.selectedCategoryFilter]?.label || state.selectedCategoryFilter;
-  }
-
-  document.querySelectorAll('.ledger-type-btn').forEach(b => {
-    b.classList.toggle('is-active', b.dataset.ledgerType === state.ledgerTypeFilter);
-  });
-
-  const filtered = getFilteredLedgerTxs(data);
-  document.getElementById('ledgerCountBadge').textContent = String(filtered.length);
-
-  if (!filtered.length) {
-    list.innerHTML = `<div class="ledger-empty">${state.accounts.length === 0 ? 'Add your first bank or cash account above to start logging.' : `No transactions found in the ${escapeHtml(data.rangeName)} window.`}</div>`;
-    return;
-  }
-
-  const map = Object.fromEntries(state.accounts.map(a => [a.id, formatAccountDisplayName(a)]));
-  list.innerHTML = filtered.map(tx => {
-    const cat = CATEGORY_MAP[tx.category] || CATEGORY_MAP.other;
-    const isT = tx.type === 'transfer';
-    const isI = tx.type === 'income';
-    const clr = isT ? '#FF9933' : cat.color;
-    const path = isT ? 'M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3' : cat.icon;
-    const meta = isT
-      ? `${escapeHtml(map[resolveAccountId(tx)] || 'Account')} → ${escapeHtml(map[tx.toAccountId] || 'Account')}`
-      : `${escapeHtml(cat.label)} • ${escapeHtml(map[resolveAccountId(tx)] || 'Account')} • ${escapeHtml(tx.method || 'UPI')}`;
-
-    return `<div class="ledger-row"><div class="ledger-row__left"><span class="ledger-row__icon" style="background:${clr}1c;color:${clr}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${path}"/></svg></span><div class="min-w-0"><div class="ledger-row__title">${escapeHtml(tx.title)}</div><div class="ledger-row__meta">${meta} &bull; ${escapeHtml(fmtShortDate(tx.date))}</div>${tx.notes ? `<div class="ledger-row__notes">${escapeHtml(tx.notes)}</div>` : ''}</div></div><div class="ledger-row__right"><span class="ledger-row__amount ${isT ? 'text-saffron' : isI ? 'text-income' : 'text-expense'}">${isT ? '⇄ ' : isI ? '+' : '-'}${fmtINR(tx.amount)}</span><button type="button" data-edit-tx="${escapeHtml(tx.id)}" class="icon-btn icon-btn--edit" aria-label="Edit"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button><button type="button" data-del-tx="${escapeHtml(tx.id)}" class="icon-btn icon-btn--del" aria-label="Delete"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div></div>`;
-  }).join('');
-
-  list.querySelectorAll('[data-edit-tx]').forEach(b => b.addEventListener('click', () => openTxModal(b.dataset.editTx)));
-  list.querySelectorAll('[data-del-tx]').forEach(b => b.addEventListener('click', () => {
-    const tx = state.transactions.find(t => t.id === b.dataset.delTx);
-    if (!tx) return;
-    state.pendingDeleteTxId = tx.id;
-    document.getElementById('confirmDeleteTxText').textContent = `Delete "${tx.title}" (${fmtINR(tx.amount)}) on ${fmtShortDate(tx.date)}?`;
-    openModal('confirmDeleteTxModal');
-  }));
-}
-
-/* ============================================================================
-   9. MODALS, FOCUS TRAP & PASSWORD-GATED BANK DETAILS
-   ============================================================================ */
-function getFocusableElements(container) {
-  return Array.from(container.querySelectorAll(
-    'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-  )).filter(el => el.offsetParent !== null);
-}
-
-function openModal(id) {
-  const el = document.getElementById(id);
-  if (!el || !el.classList.contains('is-hidden')) return;
-  state.modalStack.push({ id, ret: document.activeElement });
-  setVisible(el, true);
-  const focusables = getFocusableElements(el);
-  if (focusables[0]) setTimeout(() => focusables[0].focus(), 20);
-}
-
-function closeModal(id) {
-  const el = document.getElementById(id);
-  if (!el || el.classList.contains('is-hidden')) return;
-  setVisible(el, false);
-
-  if (id === 'accountsModal') {
-    state.unlockedEditAccId = null;
-    ['accNumber', 'accIfsc', 'accBranch'].forEach(f => { document.getElementById(f).value = ''; });
-  }
-  if (id === 'bankDetailsModal') {
-    state.viewingBankAccId = null;
-    document.getElementById('bankDetailsBody').innerHTML = '';
-  }
-  if (id === 'confirmPasswordModal') {
-    state.pendingPasswordCallback = null;
-    document.getElementById('confirmPasswordInput').value = '';
-    setVisible(document.getElementById('confirmPasswordError'), false);
-  }
-
-  const i = state.modalStack.findIndex(m => m.id === id);
-  const e = i >= 0 ? state.modalStack.splice(i, 1)[0] : null;
-  if (e?.ret?.focus) {
-    try { e.ret.focus(); } catch (_) {}
-  }
-}
-
-function requestPasswordConfirmation(sub, cb) {
-  state.pendingPasswordCallback = cb;
-  document.getElementById('confirmPasswordSubtitle').textContent = sub;
-  setVisible(document.getElementById('confirmPasswordError'), false);
-  document.getElementById('confirmPasswordInput').value = '';
-  openModal('confirmPasswordModal');
-}
-
-function openUnlockedBankDetailsModal(accId) {
-  const acc = state.accounts.find(a => a.id === accId);
-  if (!acc) return;
-  state.viewingBankAccId = acc.id;
-  document.getElementById('bankDetailsModalTitle').textContent = `${acc.name} — Bank Details`;
-
-  const rows = [
-    { label: 'Account Number', value: acc.accountNumber || '', mono: true },
-    { label: 'IFSC Code', value: acc.ifscCode || '', mono: true },
-    { label: 'Branch', value: acc.branch || '', mono: false },
-  ];
-
-  const body = document.getElementById('bankDetailsBody');
-  const hasAnyValue = rows.some(r => Boolean(r.value));
-
-  body.innerHTML = rows.map((r, i) => `
-    <div class="detail-row">
-      <div class="min-w-0">
-        <div class="detail-row__label">${escapeHtml(r.label)}</div>
-        <div class="detail-row__value ${r.value ? '' : 'is-empty'} ${r.mono ? 'is-mono' : ''}">${r.value ? escapeHtml(r.value) : 'Not added'}</div>
+        <h1 class="auth-title">LedgerCloud</h1>
+        <p class="auth-sub">Sign in with your Ledger ID to open your private ledger.</p>
       </div>
-      ${r.value ? `<button type="button" data-copy-idx="${i}" class="btn btn--surface btn--sm shrink-0">Copy</button>` : ''}
+
+      <div class="auth-card">
+        <div id="authErrorBox" class="auth-error is-hidden" role="alert" aria-live="polite" hidden></div>
+
+        <form id="authForm" class="auth-form" novalidate>
+          <div>
+            <label for="authLedgerId" class="auth-label">Ledger ID</label>
+            <div class="auth-id-group">
+              <input id="authLedgerId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required
+                placeholder="aarav" class="auth-id-input" />
+              <span class="auth-id-suffix">@ledger.com</span>
+            </div>
+            <p id="authEmailPreview" class="auth-hint">e.g. aarav &rarr; aarav@ledger.com</p>
+          </div>
+
+          <div>
+            <label for="authPassword" class="auth-label">Password</label>
+            <div class="auth-pwd-wrap">
+              <input id="authPassword" type="password" autocomplete="current-password" required
+                placeholder="Enter your password" class="auth-pwd-input" />
+              <button id="togglePasswordBtn" type="button" class="auth-pwd-toggle" aria-label="Show password" aria-pressed="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button id="authSubmitBtn" type="submit" class="auth-submit">
+            <span id="authSubmitSpinner" class="auth-spinner is-hidden" aria-hidden="true" hidden></span>
+            <span id="authSubmitLabel">Sign In</span>
+          </button>
+        </form>
+
+        <div class="auth-foot">
+          <span class="auth-conn">
+            <span id="authConnDot" class="auth-conn-dot"></span>
+            <span id="authConnStatus">Connecting&hellip;</span>
+          </span>
+          <span>Invite-only access</span>
+        </div>
+      </div>
     </div>
-  `).join('') + (hasAnyValue
-    ? `<button type="button" id="copyAllBankDetailsBtn" class="btn btn--saffron-soft btn--sm" style="width:100%;margin-top:0.25rem;">Copy All Details</button>`
-    : '');
+  </section>
 
-  body.querySelectorAll('[data-copy-idx]').forEach(b => {
-    b.addEventListener('click', () => {
-      const r = rows[Number(b.dataset.copyIdx)];
-      if (r?.value) copyTextToClipboard(r.value, r.label);
-    });
-  });
+  <!-- ==================== PROTECTED DASHBOARD SHELL (Hidden until Authenticated) ==================== -->
+  <div id="appShell" class="is-hidden" hidden>
 
-  document.getElementById('copyAllBankDetailsBtn')?.addEventListener('click', () => {
-    const summary = [
-      `Account: ${acc.name}`,
-      ...rows.filter(r => r.value).map(r => `${r.label}: ${r.value}`),
-    ].join('\n');
-    copyTextToClipboard(summary, 'All bank details');
-  });
+    <!-- Sticky Header (Spaced two-row layout on mobile, single row on tablet+) -->
+    <header class="topbar">
+      <div class="topbar__inner">
+        <div class="topbar__brand">
+          <div class="brand-mark">
+            <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 17l5-5 4 4 7-8" />
+              <path d="M16 8h4v4" />
+            </svg>
+          </div>
+          <div class="topbar__titles">
+            <div class="topbar__title-row">
+              <h1 class="topbar__title">LedgerCloud</h1>
+              <span id="userLedgerIdBadge" class="pill pill--id"></span>
+              <span id="syncBadge" class="pill pill--sync sync-wrap">
+                <span id="syncDot" class="sync-dot sync-pulse"></span>
+                <span id="syncText">Connecting&hellip;</span>
+              </span>
+            </div>
+            <p class="topbar__subtitle">Multi-Account Balance &amp; Spend Ledger</p>
+          </div>
+        </div>
 
-  openModal('bankDetailsModal');
-}
+        <!-- Mobile-only top-right Sign Out -->
+        <button id="signOutBtnMobile" type="button" class="btn btn--ghost btn--signout topbar__signout-mobile" title="Sign Out" aria-label="Sign Out">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
+        </button>
 
-function renderTxCategoryGrid() {
-  const g = document.getElementById('txCategoryGrid');
-  const allowed = CATEGORIES.filter(c => c.type === (state.txModalType === 'income' ? 'income' : 'expense'));
-  if (!allowed.some(c => c.id === state.txModalCategory)) state.txModalCategory = allowed[0].id;
-  g.innerHTML = allowed.map(cat => `<button type="button" data-pick-cat="${escapeHtml(cat.id)}" class="tx-cat-btn ${state.txModalCategory === cat.id ? 'is-active' : ''}"><span class="tx-cat-btn__icon" style="background:${cat.color}22;color:${cat.color}"><svg class="icon icon--xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="${cat.icon}"/></svg></span><span class="tx-cat-btn__label">${escapeHtml(cat.label)}</span></button>`).join('');
-  g.querySelectorAll('[data-pick-cat]').forEach(b => {
-    b.addEventListener('click', () => {
-      state.txModalCategory = b.dataset.pickCat;
-      renderTxCategoryGrid();
-    });
-  });
-}
+        <!-- Primary Actions -->
+        <nav class="topbar__actions" aria-label="Primary actions">
+          <button id="toggleSmsImportBtn" type="button" class="btn btn--surface topbar__sms-btn"
+            aria-expanded="false" aria-controls="smsImportDrawer" title="Smart SMS &amp; Statement Import">
+            <svg class="icon icon--sm text-saffron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            <span class="label-sm">SMS</span>
+            <span class="label-md">&nbsp;Import</span>
+          </button>
 
-function setTxModalType(type) {
-  state.txModalType = type;
-  document.querySelectorAll('.tx-type-tab').forEach(b => {
-    b.className = 'tx-type-tab' + (b.dataset.txType === type ? ` is-active--${type}` : '');
-  });
-  const t = type === 'transfer';
-  document.getElementById('txAccountLabel').textContent = t ? 'From Account' : 'Account';
-  setVisible(document.getElementById('txToAccountWrap'), t);
-  setVisible(document.getElementById('txMethodWrap'), !t);
-  setVisible(document.getElementById('transferHintBox'), t);
-  setVisible(document.getElementById('txCategorySection'), !t);
-  if (!t) renderTxCategoryGrid();
-}
+          <button id="openAccountsModalBtn" type="button" class="btn btn--surface topbar__accounts-btn" title="Manage Accounts">
+            <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="5" width="20" height="14" rx="2" />
+              <line x1="2" y1="10" x2="22" y2="10" />
+            </svg>
+            <span class="label-sm">Accounts</span>
+          </button>
 
-function openTxModal(editId = null) {
-  if (!state.accounts.length) {
-    showToast('Add your first account first.', 'error');
-    openAccountsModal();
-    return;
-  }
-  document.getElementById('txForm').reset();
-  document.getElementById('txEditId').value = editId || '';
-  const today = todayLocalYMD();
-  const di = document.getElementById('txDate');
-  di.max = today;
+          <button id="openAddTxBtn" type="button" class="btn btn--primary topbar__log-btn">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Log Entry</span>
+          </button>
 
-  const opts = state.accounts
-    .map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(formatAccountDisplayName(a))}</option>`)
-    .join('');
-  document.getElementById('txAccount').innerHTML = opts;
-  document.getElementById('txToAccount').innerHTML = opts;
+          <button id="signOutBtn" type="button" class="btn btn--ghost btn--signout topbar__signout-desktop" title="Sign Out" aria-label="Sign Out">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span class="label-lg">Sign Out</span>
+          </button>
+        </nav>
+      </div>
+    </header>
 
-  if (editId) {
-    const tx = state.transactions.find(t => t.id === editId);
-    if (!tx) return;
-    document.getElementById('txModalTitle').textContent = 'Edit Entry';
-    document.getElementById('txAmount').value = tx.amount;
-    di.value = tx.date > today ? today : tx.date;
-    document.getElementById('txTitle').value = tx.title;
-    document.getElementById('txAccount').value = resolveAccountId(tx);
-    if (tx.toAccountId) document.getElementById('txToAccount').value = tx.toAccountId;
-    document.getElementById('txMethod').value = tx.method || 'UPI';
-    document.getElementById('txNotes').value = tx.notes || '';
-    state.txModalCategory = tx.category || 'other';
-    setTxModalType(tx.type || 'expense');
-  } else {
-    document.getElementById('txModalTitle').textContent = 'Log Entry';
-    di.value = today;
-    const inh = getInheritedAccountId();
-    document.getElementById('txAccount').value = inh;
-    const s2 = state.accounts.find(a => a.id !== inh) || state.accounts[0];
-    if (s2) document.getElementById('txToAccount').value = s2.id;
-    state.txModalCategory = 'dining';
-    setTxModalType('expense');
-  }
-  openModal('txModal');
-}
+    <!-- Main Dashboard -->
+    <main class="dashboard-main">
 
-function updateAccountBalanceFormulaPreview() {
-  const editId = document.getElementById('accEditId').value;
-  const entered = Number(document.getElementById('accBalanceInput').value) || 0;
-  const hint = document.getElementById('accBalanceFormulaHint');
-  const net = editId ? computeAccountLiveStats(editId).net : 0;
-  hint.textContent = state.accBalanceMode === 'current'
-    ? `Auto-Calc: Opening (${fmtINR(entered - net)}) = Current (${fmtINR(entered)}) − Net (${fmtINR(net)})`
-    : (editId ? `Stored Opening = ${fmtINR(entered)} → Live Balance = ${fmtINR(entered + net)}` : `Stored Opening Balance = ${fmtINR(entered)}`);
-}
+      <!-- First-Time Onboarding Banner (shown when 0 accounts exist) -->
+      <section id="emptyOnboardingBanner" class="lc-card onboarding-banner is-hidden" hidden>
+        <div class="onboarding-banner__body">
+          <span class="pill pill--saffron">Get Started</span>
+          <h2 class="onboarding-banner__title">Add your first bank account or cash wallet</h2>
+          <p class="onboarding-banner__desc">
+            Enter your real starting balance once. Every expense, credit, and transfer updates your balance and charts automatically.
+          </p>
+        </div>
+        <button id="emptyStartAccBtn" type="button" class="btn btn--primary btn--lg shrink-0">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span>Add First Account</span>
+        </button>
+      </section>
 
-function setAccBalanceMode(mode) {
-  state.accBalanceMode = mode;
-  document.querySelectorAll('.bal-mode-btn').forEach(b => b.classList.toggle('is-active', b.dataset.balMode === mode));
-  document.getElementById('accBalanceInputLabel').textContent = mode === 'current'
-    ? 'Actual Current Balance Right Now (₹)'
-    : 'Starting / Opening Balance (₹)';
-  const editId = document.getElementById('accEditId').value;
-  if (editId) {
-    const st = computeAccountLiveStats(editId);
-    document.getElementById('accBalanceInput').value = mode === 'current' ? st.current : st.opening;
-  }
-  updateAccountBalanceFormulaPreview();
-}
+      <!-- 1. Compact Horizontal Accounts Strip -->
+      <section aria-label="Accounts">
+        <div class="section-head">
+          <span class="section-eyebrow">Accounts</span>
+          <span id="inheritedContextHint" class="context-hint">Add an account to start logging</span>
+        </div>
+        <div id="accountsStrip" class="accounts-strip hide-scrollbar scroll-fade-x"></div>
+      </section>
 
-function syncBankDetailsEditLockUI(acc = null) {
-  const lb = document.getElementById('accBankLockedBox');
-  const fw = document.getElementById('accBankFieldsWrap');
-  const ac = document.getElementById('accNumber');
-  const ifsc = document.getElementById('accIfsc');
-  const br = document.getElementById('accBranch');
+      <!-- 2. Collapsible Smart SMS & Statement Import Drawer -->
+      <section id="smsImportDrawer" class="drawer-panel" aria-hidden="true">
+        <div class="drawer-inner">
+          <div class="lc-card sms-card">
+            <div class="sms-card__head">
+              <div class="sms-card__title-group">
+                <span class="sms-card__icon-box">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                  </svg>
+                </span>
+                <div>
+                  <h2 class="card-title">Smart SMS &amp; Statement Import</h2>
+                  <p class="card-subtitle">Paste bank alerts, UPI receipts, or notes &mdash; one per line.</p>
+                </div>
+              </div>
+              <div class="sms-card__controls">
+                <label class="form-hint" for="smsImportAccountSelect">Target:</label>
+                <select id="smsImportAccountSelect" class="lc-input lc-input--compact"></select>
+                <button id="closeSmsImportBtn" type="button" class="icon-btn" aria-label="Close SMS Import">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+            </div>
 
-  if (!acc) {
-    state.unlockedEditAccId = null;
-    setVisible(lb, false);
-    setVisible(fw, true);
-    ac.value = '';
-    ifsc.value = '';
-    br.value = '';
-    return;
-  }
+            <textarea id="smsImportInput" rows="3" class="lc-input sms-card__textarea"
+              placeholder="INR 1,250.00 debited from A/C XX4821 at Amazon via UPI&#10;Credited Rs. 25,000 Salary NEFT"></textarea>
 
-  if (state.unlockedEditAccId === acc.id) {
-    setVisible(lb, false);
-    setVisible(fw, true);
-    ac.value = acc.accountNumber || '';
-    ifsc.value = acc.ifscCode || '';
-    br.value = acc.branch || '';
-  } else {
-    ac.value = '';
-    ifsc.value = '';
-    br.value = '';
-    const m = maskAccountNumber(acc.accountNumber);
-    document.getElementById('accBankLockedHint').textContent = m ? `A/C ${m} • Locked` : 'Protected bank details';
-    setVisible(lb, true);
-    setVisible(fw, false);
-  }
-}
+            <div class="sms-card__foot">
+              <span class="form-hint">Detects amount, date (DD/MM/YYYY or YYYY-MM-DD), credit/debit, method, and category.</span>
+              <button id="runSmsImportBtn" type="button" class="btn btn--primary">Parse Entries</button>
+            </div>
 
-function populateAccountEditForm(acc, unlocked = false) {
-  const st = computeAccountLiveStats(acc.id);
-  document.getElementById('accEditId').value = acc.id;
-  document.getElementById('accName').value = acc.name;
-  document.getElementById('accType').value = acc.type || 'Savings';
-  document.getElementById('accFormHeading').textContent = `Edit ${acc.name}`;
-  document.getElementById('accSubmitBtn').textContent = 'Save Changes';
-  setVisible(document.getElementById('resetAccFormBtn'), true);
-  document.getElementById('accBalanceInput').value = state.accBalanceMode === 'current' ? st.current : st.opening;
-  state.unlockedEditAccId = unlocked ? acc.id : null;
-  syncBankDetailsEditLockUI(acc);
-  updateAccountBalanceFormulaPreview();
-}
+            <div id="stagedSmsWrap" class="sms-staged is-hidden" hidden>
+              <div class="sms-staged__head">
+                <span class="sms-staged__title">Detected Entries (Review before importing)</span>
+                <div class="sms-staged__actions">
+                  <button id="discardStagedBtn" type="button" class="btn btn--ghost btn--sm">Discard</button>
+                  <button id="commitStagedBtn" type="button" class="btn btn--emerald btn--sm">Import Selected</button>
+                </div>
+              </div>
+              <div id="stagedSmsList" class="sms-staged__list lc-scroll"></div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-function resetAccountForm() {
-  document.getElementById('accountForm').reset();
-  document.getElementById('accEditId').value = '';
-  document.getElementById('accFormHeading').textContent = 'Add New Account';
-  document.getElementById('accSubmitBtn').textContent = 'Add Account';
-  setVisible(document.getElementById('resetAccFormBtn'), false);
-  syncBankDetailsEditLockUI(null);
-  setAccBalanceMode('opening');
-}
+      <!-- 3. Primary Charts Grid -->
+      <section class="charts-grid">
+        <!-- Hero Balance Trend Card (Center-Locked Swipe Scrubber + Rolling Dial) -->
+        <div class="lc-hero-chart-card chart-card charts-grid__trend">
+          <div class="hero-chart-topbar">
+            <span id="reconcileSubLabel" class="reconcile-label">Opening ₹0 + Net ₹0</span>
+            <div class="segmented" role="group" aria-label="Timeframe">
+              <button type="button" data-granularity="day" class="segmented__btn granularity-btn">Day</button>
+              <button type="button" data-granularity="month" class="segmented__btn granularity-btn">Month</button>
+              <button type="button" data-granularity="year" class="segmented__btn granularity-btn">Year</button>
+            </div>
+          </div>
 
-function renderAccountsManagerList() {
-  const list = document.getElementById('accountsManagerList');
-  if (!state.accounts.length) {
-    list.innerHTML = `<div class="empty-box"><p>No accounts added yet.</p></div>`;
-    return;
-  }
+          <div class="hero-balance">
+            <div class="scope-select-wrap">
+              <select id="chartAccountSelect" aria-label="Account Scope" class="scope-select">
+                <option value="all">All accounts</option>
+              </select>
+              <svg class="scope-select__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </div>
+            <div id="scrubValue" class="hero-balance__value">₹0</div>
+            <div id="scrubLabel" class="hero-balance__sub">Latest closing balance</div>
+          </div>
 
-  list.innerHTML = state.accounts.map(acc => {
-    const st = computeAccountLiveStats(acc.id);
-    const m = maskAccountNumber(acc.accountNumber);
-    return `<div class="acc-item"><div class="min-w-0"><div class="acc-item__title-row"><span class="acc-item__name">${escapeHtml(acc.name)}</span><span class="acc-chip__type">${escapeHtml(acc.type || 'Bank')}</span>${m ? `<span class="acc-item__mask">${escapeHtml(m)}</span>` : ''}</div><div class="acc-item__sub">Live: <strong>${fmtINR(st.current)}</strong> &bull; Opening: ${fmtINR(st.opening)}</div></div><div class="acc-item__actions">${hasSensitiveBankDetails(acc) ? `<button type="button" data-view-bank="${escapeHtml(acc.id)}" class="btn btn--saffron-soft btn--sm">Details</button>` : ''}<button type="button" data-edit-acc="${escapeHtml(acc.id)}" class="btn btn--surface btn--sm">Edit</button><button type="button" data-del-acc="${escapeHtml(acc.id)}" class="btn btn--danger-soft btn--sm">Remove</button></div></div>`;
-  }).join('');
+          <div id="balanceChartContainer" tabindex="0" role="slider"
+            aria-label="Balance history scrubber — swipe left or right, tap a period, or use arrow keys"
+            class="balance-chart-container">
+            <svg id="balanceChartSvg" class="chart-svg" role="img" aria-label="Balance Trend Line Chart"></svg>
+          </div>
 
-  list.querySelectorAll('[data-view-bank]').forEach(b => b.addEventListener('click', () => {
-    const a = state.accounts.find(x => x.id === b.dataset.viewBank);
-    if (a) requestPasswordConfirmation(`Enter password to view details for ${a.name}.`, () => openUnlockedBankDetailsModal(a.id));
-  }));
+          <!-- Multi-Line All-Accounts Inspection Pill & Interactive Color Legend -->
+          <div id="chartInspectWrap" class="chart-inspect-wrap is-hidden" hidden>
+            <div id="chartInspectBanner" class="chart-inspect-pill"></div>
+          </div>
+          <div id="chartAccountLegend" class="chart-legend hide-scrollbar scroll-fade-x is-hidden" hidden aria-label="Account lines legend"></div>
+        </div>
 
-  list.querySelectorAll('[data-edit-acc]').forEach(b => b.addEventListener('click', () => {
-    const a = state.accounts.find(x => x.id === b.dataset.editAcc);
-    if (a) populateAccountEditForm(a, false);
-  }));
+        <!-- Income vs Outflow Bars (Center-Locked Swipe Scrubber) -->
+        <div class="lc-card chart-card charts-grid__inout">
+          <div class="inout-head">
+            <div>
+              <h2 class="card-title">Income vs Outflow</h2>
+              <p id="inOutHoverReadout" class="card-subtitle">Swipe or tap any period for exact totals</p>
+            </div>
+            <div class="inout-legend">
+              <span class="legend-item"><span class="legend-swatch legend-swatch--in"></span>In</span>
+              <span class="legend-item"><span class="legend-swatch legend-swatch--out"></span>Out</span>
+            </div>
+          </div>
+          <div id="inOutChartContainer" tabindex="0" role="slider"
+            aria-label="Income vs Outflow scrubber — swipe left or right, tap a period, or use arrow keys"
+            class="inout-chart-container">
+            <svg id="inOutChartSvg" class="chart-svg" role="img" aria-label="Income vs Outflow Bar Chart"></svg>
+          </div>
+        </div>
+      </section>
 
-  list.querySelectorAll('[data-del-acc]').forEach(b => b.addEventListener('click', () => {
-    const id = b.dataset.delAcc;
-    const a = state.accounts.find(x => x.id === id);
-    if (!a) return;
-    const others = state.accounts.filter(x => x.id !== id);
-    const linked = state.transactions.filter(t => resolveAccountId(t) === id || t.toAccountId === id).length;
-    if (!others.length && linked > 0) return showToast('Add another account first.', 'error');
-    state.pendingDeleteAccId = id;
-    const rw = document.getElementById('reassignSelectWrap');
-    const sel = document.getElementById('reassignTargetSelect');
-    if (others.length && linked > 0) {
-      document.getElementById('deleteGuardText').textContent = `Reassign ${linked} linked entries from "${a.name}":`;
-      sel.innerHTML = others.map(o => `<option value="${escapeHtml(o.id)}">${escapeHtml(o.name)}</option>`).join('');
-      setVisible(rw, true);
-    } else {
-      document.getElementById('deleteGuardText').textContent = `Remove "${a.name}" permanently?`;
-      sel.innerHTML = '';
-      setVisible(rw, false);
-    }
-    setVisible(document.getElementById('deleteAccountGuard'), true);
-  }));
-}
+      <!-- 4. Period Cashflow KPI Strip -->
+      <section aria-label="Period Summary">
+        <div class="section-head">
+          <span id="kpiSectionEyebrow" class="section-eyebrow">6-Month Cashflow</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="lc-card kpi-card">
+            <div class="kpi-card__head">
+              <span id="kpiIncomeLabel" class="kpi-card__label">Income</span>
+              <span class="kpi-dot kpi-dot--income"></span>
+            </div>
+            <div id="kpiIncome" class="kpi-card__value text-income">₹0</div>
+            <p id="kpiIncomeSub" class="kpi-card__sub">0 credits in range</p>
+          </div>
 
-function openAccountsModal() {
-  setVisible(document.getElementById('deleteAccountGuard'), false);
-  state.pendingDeleteAccId = null;
-  resetAccountForm();
-  renderAccountsManagerList();
-  openModal('accountsModal');
-}
+          <div class="lc-card kpi-card">
+            <div class="kpi-card__head">
+              <span id="kpiSpendLabel" class="kpi-card__label">Spend</span>
+              <span class="kpi-dot kpi-dot--expense"></span>
+            </div>
+            <div id="kpiSpend" class="kpi-card__value text-expense">₹0</div>
+            <p id="kpiSpendSub" class="kpi-card__sub">0 debits in range</p>
+          </div>
 
-function openBudgetsModal() {
-  document.getElementById('budgetsInputsList').innerHTML = CATEGORIES
-    .filter(c => c.type === 'expense')
-    .map(cat => `<div class="budget-input-row"><div class="budget-input-row__left"><span class="cat-icon-box" style="background:${cat.color}22;color:${cat.color}"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${cat.icon}"/></svg></span><span class="budget-input-row__name">${escapeHtml(cat.label)}</span></div><input type="number" min="0" step="100" data-budget-cat="${escapeHtml(cat.id)}" value="${state.budgets[cat.id] || ''}" placeholder="No cap" class="lc-input lc-input--compact budget-input-row__field"/></div>`)
-    .join('');
-  openModal('budgetsModal');
-}
+          <div class="lc-card kpi-card">
+            <div class="kpi-card__head">
+              <span id="kpiNetLabel" class="kpi-card__label">Net Flow</span>
+              <span class="kpi-dot kpi-dot--net"></span>
+            </div>
+            <div id="kpiNet" class="kpi-card__value">₹0</div>
+            <p id="kpiNetSub" class="kpi-card__sub">Income minus spend</p>
+          </div>
 
-/* ============================================================================
-   10. SMART SMS IMPORT (Indian Dates + Category Guess) & CSV EXPORT
-   ============================================================================ */
-function extractLocalDateFromSms(line, fallbackYMD) {
-  const iso = line.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
-  if (iso) return iso[0] > fallbackYMD ? fallbackYMD : iso[0];
+          <div class="lc-card kpi-card kpi-card--rate">
+            <div class="kpi-card__head">
+              <span class="kpi-card__label">Savings Rate</span>
+              <span id="kpiSavingsBadge" class="pill pill--neutral">&mdash;</span>
+            </div>
+            <div id="kpiSavingsRate" class="kpi-card__value kpi-card__value--rate">0%</div>
+            <p id="kpiSavingsSub" class="kpi-card__sub">Of period income</p>
+          </div>
+        </div>
+      </section>
 
-  const dmy = line.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\b/);
-  if (dmy) {
-    const day = Number(dmy[1]);
-    const mon = Number(dmy[2]);
-    let yr = Number(dmy[3]);
-    if (yr < 100) yr += 2000;
-    if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
-      const ymd = `${yr}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      return ymd > fallbackYMD ? fallbackYMD : ymd;
-    }
-  }
-  return fallbackYMD;
-}
+      <!-- 5. Category Spends Donut & Reconciled Transactions Ledger -->
+      <section class="analytics-grid">
+        <!-- Category Spends & Budgets Donut -->
+        <div class="lc-card chart-card analytics-grid__donut">
+          <div class="donut-card__head">
+            <div class="min-w-0">
+              <div class="donut-card__title-row">
+                <h2 class="card-title">Category Spends</h2>
+                <span id="donutRangeBadge" class="pill pill--range">6-Month</span>
+              </div>
+              <p class="card-subtitle">Tap any slice or row to filter the ledger</p>
+            </div>
+            <div class="donut-card__actions">
+              <button id="donutClearFilterBtn" type="button" class="btn btn--saffron-soft btn--sm is-hidden" hidden>Reset</button>
+              <button id="openBudgetsModalBtn" type="button" class="btn btn--surface btn--sm">Budget Caps</button>
+            </div>
+          </div>
 
-function guessCategoryFromText(text, isIncome) {
-  const t = text.toLowerCase();
-  if (isIncome) {
-    if (/salary|payroll|stipend/.test(t)) return 'salary';
-    if (/freelance|client|invoice|upwork/.test(t)) return 'freelance';
-    if (/dividend|interest|mutual|nifty/.test(t)) return 'investments';
-    if (/refund|cashback|reward/.test(t)) return 'cashback';
-    return 'other_income';
-  }
-  if (/swiggy|zomato|cafe|coffee|starbucks|restaurant|pizza|burger|dinner|lunch|chai/.test(t)) return 'dining';
-  if (/blinkit|zepto|bigbasket|dmart|grocery|milk|supermarket|instamart/.test(t)) return 'groceries';
-  if (/rent|maintenance|housing|broker/.test(t)) return 'housing';
-  if (/electricity|bescom|adani|tata power|water|wifi|jiofiber|airtel|broadband|gas|recharge/.test(t)) return 'utilities';
-  if (/uber|ola|rapido|metro|auto|irctc|train|bus|cab/.test(t)) return 'transport';
-  if (/petrol|diesel|hpcl|iocl|bpcl|shell|fuel|fastag/.test(t)) return 'fuel';
-  if (/amazon|flipkart|myntra|ajio|nykaa|zara|mall|shopping/.test(t)) return 'shopping';
-  if (/apollo|pharmacy|medplus|1mg|doctor|hospital|clinic|lab/.test(t)) return 'health';
-  if (/netflix|spotify|youtube|prime|hotstar|icloud|apple|chatgpt|subscription/.test(t)) return 'subscriptions';
-  if (/bookmyshow|pvr|inox|movie|concert|game/.test(t)) return 'entertainment';
-  if (/indigo|air india|makemytrip|hotel|flight|airbnb/.test(t)) return 'travel';
-  if (/emi|loan|bajaj|cred/.test(t)) return 'emi';
-  if (/insurance|lic|policy/.test(t)) return 'insurance';
-  return 'other';
-}
+          <div class="donut-stage">
+            <div class="donut-wrap">
+              <svg id="categoryDonutSvg" viewBox="0 0 220 220" class="donut-svg" role="img" aria-label="Category Spending Donut Chart"></svg>
+              <div class="donut-center">
+                <span id="donutCenterLabel" class="donut-center__label">Total Spend</span>
+                <span id="donutCenterAmount" class="donut-center__amount">₹0</span>
+                <span id="donutCenterSub" class="donut-center__sub"></span>
+              </div>
+            </div>
+          </div>
 
-function runSmsImportParse() {
-  const lines = document.getElementById('smsImportInput').value.split(/\n+/).map(l => l.trim()).filter(Boolean);
-  if (!lines.length) return showToast('Paste at least one bank alert first.', 'error');
+          <div id="categoryLegendList" class="cat-legend-list lc-scroll"></div>
+        </div>
 
-  const today = todayLocalYMD();
-  const parsed = [];
+        <!-- Transactions Ledger -->
+        <div id="ledgerCard" class="lc-card chart-card analytics-grid__ledger">
+          <div class="ledger-head">
+            <div class="ledger-head__left">
+              <h2 class="card-title">Transactions</h2>
+              <span id="ledgerCountBadge" class="pill pill--neutral tabular-nums">0</span>
+              <span id="ledgerRangeBadge" class="pill pill--range">6-Month</span>
+              <span id="activeCategoryChip" class="filter-chip is-hidden" hidden>
+                <span id="activeCategoryChipText"></span>
+                <button id="clearCategoryFilterBtn" type="button" class="filter-chip__clear" aria-label="Clear category filter">&times;</button>
+              </span>
+            </div>
 
-  lines.forEach((line, idx) => {
-    const sanitized = line
-      .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
-      .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/g, ' ')
-      .replace(/\b(?:xx|x{2,}|\*{2,}|a\/c|acct|card)\s*[-:]?\s*\d{3,6}\b/gi, ' ');
+            <div class="ledger-head__right">
+              <input id="ledgerSearchInput" type="search" placeholder="Search title, note, UPI&hellip;"
+                class="lc-input lc-input--compact ledger-search" />
+              <button id="exportCsvBtn" type="button" class="btn btn--surface btn--sm" title="Export Filtered CSV">
+                <svg class="icon icon--xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>CSV</span>
+              </button>
+            </div>
+          </div>
 
-    const m = line.match(/(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i)
-      || sanitized.match(/\b([0-9,]+(?:\.[0-9]{1,2})?)\b/);
-    const amount = m ? Number(m[1].replace(/,/g, '')) : 0;
-    if (!amount || amount <= 0) return;
+          <div class="ledger-type-pills hide-scrollbar">
+            <button type="button" data-ledger-type="all" class="ledger-type-btn">All</button>
+            <button type="button" data-ledger-type="expense" class="ledger-type-btn">Spend</button>
+            <button type="button" data-ledger-type="income" class="ledger-type-btn">Income</button>
+            <button type="button" data-ledger-type="transfer" class="ledger-type-btn">Transfers</button>
+          </div>
 
-    const isInc = /\b(credited|received|salary|refund|cashback|deposit|cr\b|income)\b/i.test(line);
-    const date = extractLocalDateFromSms(line, today);
-    const method = /upi|gpay|phonepe|paytm|bhim/i.test(line) ? 'UPI'
-      : /credit card|cc\b/i.test(line) ? 'Credit Card'
-      : /debit card|dc\b/i.test(line) ? 'Debit Card'
-      : /neft|imps|rtgs/i.test(line) ? 'NetBanking'
-      : /cash/i.test(line) ? 'Cash'
-      : 'UPI';
+          <div id="ledgerList" class="ledger-list lc-scroll"></div>
+        </div>
+      </section>
+    </main>
+  </div>
 
-    const title = line
-      .replace(/(?:rs\.?|inr|₹)\s*[0-9,]+(?:\.[0-9]{1,2})?/ig, ' ')
-      .replace(/\b(?:xx|x{2,}|\*{2,}|a\/c|acct|card)\s*[-:]?\s*\d{3,6}\b/ig, ' ')
-      .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
-      .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/g, ' ')
-      .replace(/\b(?:debited|credited|spent|paid|received|via|from|to|on|at|a\/c|upi|neft|imps)\b/ig, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 60) || (isInc ? 'Detected Credit' : 'Detected Spend');
+  <!-- ==================== MODAL 1: LOG / EDIT TRANSACTION ==================== -->
+  <div id="txModal" class="modal-backdrop is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="txModalTitle">
+    <div class="lc-card modal-dialog lc-scroll">
+      <div class="modal-head">
+        <h3 id="txModalTitle" class="modal-title">Log Entry</h3>
+        <button type="button" class="icon-btn" data-close-modal="txModal" aria-label="Close dialog">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
 
-    parsed.push({
-      uid: `s_${idx}_${Date.now()}`,
-      selected: true,
-      date,
-      title,
-      type: isInc ? 'income' : 'expense',
-      amount,
-      category: guessCategoryFromText(line, isInc),
-      method,
-    });
-  });
+      <div class="tx-type-switcher">
+        <button type="button" data-tx-type="expense" class="tx-type-tab">Spend</button>
+        <button type="button" data-tx-type="income" class="tx-type-tab">Income</button>
+        <button type="button" data-tx-type="transfer" class="tx-type-tab">Self-Transfer</button>
+      </div>
 
-  if (!parsed.length) return showToast('No valid amounts detected.', 'error');
-  state.stagedSmsEntries = parsed;
+      <form id="txForm" class="modal-stack">
+        <input type="hidden" id="txEditId" />
 
-  const w = document.getElementById('stagedSmsWrap');
-  const l = document.getElementById('stagedSmsList');
-  setVisible(w, true);
-  l.innerHTML = parsed.map((it, i) => `
-    <label class="sms-staged-row">
-      <div class="sms-staged-row__left">
-        <input type="checkbox" data-stage-idx="${i}" checked class="accent-saffron"/>
-        <div class="min-w-0">
-          <div class="sms-staged-row__title">${escapeHtml(it.title)}</div>
-          <div class="sms-staged-row__meta">${escapeHtml(CATEGORY_MAP[it.category]?.label || it.category)} &bull; ${escapeHtml(it.method)} &bull; ${escapeHtml(it.date)}</div>
+        <div class="form-grid-2">
+          <div>
+            <label for="txAmount" class="form-label">Amount (₹)</label>
+            <input id="txAmount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="lc-input lc-input--amount" />
+          </div>
+          <div>
+            <label for="txDate" class="form-label">Date</label>
+            <input id="txDate" type="date" required class="lc-input" />
+          </div>
+        </div>
+
+        <div>
+          <label for="txTitle" class="form-label">Description / Merchant</label>
+          <input id="txTitle" type="text" maxlength="140" required placeholder="e.g., Swiggy Dinner, Salary Credit, ATM Withdrawal" class="lc-input" />
+        </div>
+
+        <div class="form-grid-2">
+          <div>
+            <label id="txAccountLabel" for="txAccount" class="form-label">Account</label>
+            <select id="txAccount" required class="lc-input"></select>
+          </div>
+          <div id="txToAccountWrap" class="is-hidden" hidden>
+            <label for="txToAccount" class="form-label">To Account</label>
+            <select id="txToAccount" class="lc-input"></select>
+          </div>
+          <div id="txMethodWrap">
+            <label for="txMethod" class="form-label">Payment Method</label>
+            <select id="txMethod" class="lc-input">
+              <option value="UPI">UPI</option>
+              <option value="Debit Card">Debit Card</option>
+              <option value="Credit Card">Credit Card</option>
+              <option value="NetBanking">NetBanking / IMPS</option>
+              <option value="Cash">Cash</option>
+              <option value="Auto-Debit">Auto-Debit / ECS</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="transferHintBox" class="hint-box is-hidden" hidden>
+          Self-Transfers move money between your own accounts without inflating Income or Spends.
+        </div>
+
+        <div id="txCategorySection">
+          <label class="form-label">Category</label>
+          <div id="txCategoryGrid" class="tx-cat-grid lc-scroll"></div>
+        </div>
+
+        <div>
+          <label for="txNotes" class="form-label">Notes (Optional)</label>
+          <input id="txNotes" type="text" maxlength="200" placeholder="Optional reference or split note" class="lc-input lc-input--compact" />
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn--ghost" data-close-modal="txModal">Cancel</button>
+          <button type="submit" id="txSubmitBtn" class="btn btn--primary">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: ACCOUNT MANAGER ==================== -->
+  <div id="accountsModal" class="modal-backdrop is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="accountsModalTitle">
+    <div class="lc-card modal-dialog modal-dialog--lg lc-scroll modal-stack">
+      <div class="modal-head">
+        <div>
+          <h3 id="accountsModalTitle" class="modal-title">Manage Bank Accounts &amp; Wallets</h3>
+          <p class="modal-desc">Set true starting balances, bank logos, colors, or credit card limits.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="accountsModal" aria-label="Close dialog">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="accountsManagerList" class="acc-manager-list"></div>
+
+      <div id="deleteAccountGuard" class="danger-box is-hidden" hidden>
+        <div id="deleteGuardText" class="danger-box__text">Reassign transactions before deleting</div>
+        <div id="reassignSelectWrap" class="danger-box__row">
+          <label for="reassignTargetSelect" class="form-hint shrink-0">Move entries to:</label>
+          <select id="reassignTargetSelect" class="lc-input lc-input--compact"></select>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="cancelDeleteAccBtn" class="btn btn--ghost btn--sm">Cancel</button>
+          <button type="button" id="confirmDeleteAccBtn" class="btn btn--danger btn--sm">Confirm Delete</button>
         </div>
       </div>
-      <span class="sms-staged-row__amt ${it.type === 'income' ? 'text-income' : 'text-expense'}">${it.type === 'income' ? '+' : '-'}${fmtINR(it.amount)}</span>
-    </label>
-  `).join('');
 
-  l.querySelectorAll('[data-stage-idx]').forEach(cb => {
-    cb.addEventListener('change', () => {
-      state.stagedSmsEntries[Number(cb.dataset.stageIdx)].selected = cb.checked;
-    });
-  });
-}
+      <form id="accountForm" class="modal-section-divider">
+        <div class="subpanel__head">
+          <h4 id="accFormHeading" class="section-heading-accent">Add New Account</h4>
+          <button type="button" id="resetAccFormBtn" class="link-btn is-hidden" hidden>Cancel Edit</button>
+        </div>
 
-function exportScopedCsv() {
-  if (!state.computed) return;
-  const rowsData = getFilteredLedgerTxs(state.computed);
-  if (!rowsData.length) return showToast('No transactions to export.', 'error');
+        <input type="hidden" id="accEditId" />
 
-  const map = Object.fromEntries(state.accounts.map(a => [a.id, formatAccountDisplayName(a)]));
-  const cell = v => {
-    let s = String(v ?? '');
-    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return `"${s.replace(/"/g, '""')}"`;
-  };
+        <div class="form-grid-2">
+          <div>
+            <label for="accName" class="form-label">Account Name</label>
+            <input id="accName" type="text" maxlength="80" required placeholder="e.g., HDFC Savings, Regalia Card" class="lc-input" />
+          </div>
+          <div>
+            <label for="accType" class="form-label">Account Type</label>
+            <select id="accType" class="lc-input">
+              <option value="Savings">Savings Bank</option>
+              <option value="Current">Current Bank</option>
+              <option value="Cash">Cash</option>
+              <option value="UPI Wallet">UPI / Digital Wallet</option>
+              <option value="Credit Card">Credit Card</option>
+            </select>
+          </div>
+        </div>
 
-  const csv = [
-    ['Date', 'Title', 'Type', 'Amount_INR', 'Category', 'Account', 'To_Account', 'Method', 'Notes'].join(','),
-    ...rowsData.map(t => [
-      t.date,
-      t.title,
-      t.type,
-      t.amount,
-      t.type === 'transfer' ? 'Self-Transfer' : (CATEGORY_MAP[t.category]?.label || t.category),
-      map[resolveAccountId(t)] || '',
-      t.type === 'transfer' ? (map[t.toAccountId] || '') : '',
-      t.method || '',
-      t.notes || '',
-    ].map(cell).join(',')),
-  ].join('\n');
+        <!-- Bank Logo & Chart Line Color Picker -->
+        <div class="subpanel">
+          <div class="subpanel__head">
+            <span class="subpanel__title">Bank Logo &amp; Chart Line Color</span>
+            <span class="form-hint">Auto-suggested from IFSC prefix</span>
+          </div>
+          <div id="accLogoPickerGrid" class="logo-picker-grid" role="group" aria-label="Choose bank logo"></div>
+          <div class="color-picker-row">
+            <div id="accColorSwatches" class="color-swatches" role="group" aria-label="Choose account color"></div>
+            <label class="color-custom-wrap" title="Pick a custom color">
+              <input id="accColorCustom" type="color" value="#3B82F6" aria-label="Custom account color" />
+              <span>Custom</span>
+            </label>
+          </div>
+        </div>
 
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-  a.download = `ledgercloud_${state.ledgerId || 'export'}_${todayLocalYMD()}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  showToast(`Exported ${rowsData.length} row${rowsData.length === 1 ? '' : 's'} to CSV.`);
-}
+        <!-- Standard Balance Mode (Savings / Current / Cash / UPI Wallet) -->
+        <div id="accStandardBalPanel" class="subpanel">
+          <div class="subpanel__head">
+            <span class="subpanel__title">Balance Input Mode</span>
+            <div class="segmented">
+              <button type="button" data-bal-mode="opening" class="bal-mode-btn">Manual Opening</button>
+              <button type="button" data-bal-mode="current" class="bal-mode-btn">Auto-Calc from Current</button>
+            </div>
+          </div>
+          <div>
+            <label id="accBalanceInputLabel" for="accBalanceInput" class="form-label form-label--sm">Starting / Opening Balance (₹)</label>
+            <input id="accBalanceInput" type="number" step="0.01" required placeholder="0.00" class="lc-input tabular-nums" />
+          </div>
+          <p id="accBalanceFormulaHint" class="form-hint tabular-nums">Stored Opening Balance = ₹0</p>
+        </div>
 
-/* ============================================================================
-   11. EVENT WIRING (Swipe Scrubber, Momentum Snap, Keyboard & Modals)
-   ============================================================================ */
-function wireEvents() {
-  // Login Screen
-  document.getElementById('authLedgerId').addEventListener('input', e => {
-    const r = e.target.value.trim().toLowerCase().replace(/@ledger\.com$/, '');
-    document.getElementById('authEmailPreview').textContent = r
-      ? `Will sign in as ${r}@${LEDGER_EMAIL_DOMAIN}`
-      : 'e.g. aarav → aarav@ledger.com';
-  });
+        <!-- Credit Card Panel (Shown when Account Type is Credit Card) -->
+        <div id="accCreditCardPanel" class="subpanel is-hidden" hidden>
+          <div class="subpanel__head">
+            <span class="subpanel__title">Credit Card Details &amp; Limits</span>
+            <span class="form-hint">Max limit never inflates cash total</span>
+          </div>
+          <div class="form-grid-3">
+            <div>
+              <label for="accCardLast4" class="form-label form-label--sm">Card Last 4 Digits</label>
+              <input id="accCardLast4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="4821" class="lc-input lc-input--compact tabular-nums" />
+            </div>
+            <div>
+              <label for="accCreditLimit" class="form-label form-label--sm">Max Limit (₹)</label>
+              <input id="accCreditLimit" type="number" step="0.01" min="0" placeholder="100000" class="lc-input lc-input--compact tabular-nums" />
+            </div>
+            <div>
+              <label for="accCardUsed" class="form-label form-label--sm">Used Limit (₹)</label>
+              <input id="accCardUsed" type="number" step="0.01" min="0" placeholder="0" class="lc-input lc-input--compact tabular-nums" />
+            </div>
+          </div>
+          <p id="accCreditFormulaHint" class="form-hint tabular-nums">Available ₹0 • Stored Debt ₹0</p>
+          <p class="form-hint">Only the last 4 digits are saved &mdash; never enter full card number, expiry, or CVV.</p>
+        </div>
 
-  document.getElementById('togglePasswordBtn').addEventListener('click', e => {
-    const i = document.getElementById('authPassword');
-    i.type = i.type === 'password' ? 'text' : 'password';
-    e.currentTarget.setAttribute('aria-pressed', String(i.type === 'text'));
-  });
+        <!-- On-Demand Password-Gated Bank Details Vault -->
+        <div class="subpanel">
+          <div class="subpanel__head">
+            <span class="subpanel__title">Bank Details Vault <span class="text-muted">(Optional)</span></span>
+            <span class="form-hint">Fetched only after password check</span>
+          </div>
 
-  document.getElementById('authForm').addEventListener('submit', handleAuthSubmit);
-  document.getElementById('signOutBtn')?.addEventListener('click', handleSignOut);
-  document.getElementById('signOutBtnMobile')?.addEventListener('click', handleSignOut);
-  document.getElementById('emptyStartAccBtn').addEventListener('click', openAccountsModal);
+          <div id="accBankLockedBox" class="bank-lock-box is-hidden" hidden>
+            <div class="bank-lock-box__info">
+              <svg class="icon text-saffron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <div class="min-w-0">
+                <div id="accBankLockedHint" class="bank-lock-box__title truncate">Protected bank details</div>
+                <div class="bank-lock-box__sub">Not loaded into browser until unlocked</div>
+              </div>
+            </div>
+            <button type="button" id="unlockEditBankDetailsBtn" class="btn btn--saffron-soft btn--sm">Confirm Password</button>
+          </div>
 
-  // Scope & Granularity
-  document.getElementById('chartAccountSelect').addEventListener('change', e => {
-    state.selectedAccountId = e.target.value;
-    state.lastScrubIdx = -1;
-    state.pinnedScrubIdx = null;
-    renderAll();
-  });
+          <div id="accBankFieldsWrap" class="form-grid-3">
+            <div>
+              <label for="accNumber" class="form-label form-label--sm">A/C Number</label>
+              <input id="accNumber" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="50100482914821" class="lc-input lc-input--compact tabular-nums" />
+            </div>
+            <div>
+              <label for="accIfsc" class="form-label form-label--sm">IFSC Code <span class="text-muted">(Auto-logo)</span></label>
+              <input id="accIfsc" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="HDFC0000123" class="lc-input lc-input--compact lc-input--upper tabular-nums" />
+            </div>
+            <div>
+              <label for="accBranch" class="form-label form-label--sm">Branch</label>
+              <input id="accBranch" type="text" maxlength="100" autocomplete="off" placeholder="Malad West" class="lc-input lc-input--compact" />
+            </div>
+          </div>
+          <p id="accBankVaultStatus" class="form-hint is-hidden" hidden></p>
+        </div>
 
-  document.querySelectorAll('.granularity-btn').forEach(b => {
-    b.addEventListener('click', () => {
-      state.granularity = b.dataset.granularity;
-      state.lastScrubIdx = -1;
-      state.pinnedScrubIdx = null;
-      renderAll();
-    });
-  });
+        <div class="modal-foot">
+          <button type="submit" id="accSubmitBtn" class="btn btn--primary">Add Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
-  // 60fps Center-Locked Swipe Scrubber (Pointer Drag + Tap-to-Center + Momentum Snap + Wheel + Keys)
-  const cb = document.getElementById('balanceChartContainer');
-  let activePointerId = null;
-  let dragStartX = 0;
-  let dragStartY = 0;
-  let dragStartTx = 0;
-  let hasMovedHoriz = false;
-  let lastMoveX = 0;
-  let lastMoveTime = 0;
-  let velocityX = 0;
+  <!-- ==================== MODAL 3: MONTHLY BUDGET CAPS ==================== -->
+  <div id="budgetsModal" class="modal-backdrop is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="budgetsModalTitle">
+    <div class="lc-card modal-dialog modal-dialog--flex">
+      <div class="modal-head">
+        <div>
+          <h3 id="budgetsModalTitle" class="modal-title">Monthly Category Budget Caps</h3>
+          <p class="modal-desc">Set monthly limits (leave blank or 0 to remove a cap).</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="budgetsModal" aria-label="Close dialog">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
 
-  cb.addEventListener('pointerdown', e => {
-    const m = cb._chartMeta;
-    if (!m?.pts.length) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+      <form id="budgetsForm" class="budgets-form">
+        <div id="budgetsInputsList" class="budgets-list lc-scroll"></div>
+        <div class="modal-foot modal-foot--between">
+          <button type="button" class="btn btn--ghost" data-close-modal="budgetsModal">Cancel</button>
+          <button type="submit" class="btn btn--primary">Save Caps</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
-    // Cancel any running snap animation immediately when grabbed
-    if (state.snapAnimId) {
-      cancelAnimationFrame(state.snapAnimId);
-      state.snapAnimId = null;
-    }
+  <!-- ==================== MODAL 4: CONFIRM DELETE TRANSACTION ==================== -->
+  <div id="confirmDeleteTxModal" class="modal-backdrop is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="confirmDeleteTxTitle">
+    <div class="lc-card modal-dialog modal-dialog--sm modal-stack">
+      <div>
+        <h3 id="confirmDeleteTxTitle" class="modal-title modal-title--sm">Delete Transaction?</h3>
+        <p id="confirmDeleteTxText" class="modal-desc">This removes the entry and recalculates your balances immediately.</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn--ghost" data-close-modal="confirmDeleteTxModal">Cancel</button>
+        <button type="button" id="confirmDeleteTxBtn" class="btn btn--danger">Delete Entry</button>
+      </div>
+    </div>
+  </div>
 
-    activePointerId = e.pointerId;
-    dragStartX = e.clientX;
-    dragStartY = e.clientY;
-    dragStartTx = m.currentTx;
-    lastMoveX = e.clientX;
-    lastMoveTime = performance.now();
-    velocityX = 0;
-    hasMovedHoriz = false;
+  <!-- ==================== MODAL 5: CONFIRM PASSWORD (RE-AUTH) ==================== -->
+  <div id="confirmPasswordModal" class="modal-backdrop modal-backdrop--auth is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="confirmPasswordTitle">
+    <div class="lc-card modal-dialog modal-dialog--sm modal-stack">
+      <div class="modal-head">
+        <div class="modal-head__group">
+          <span class="sms-card__icon-box">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+          </span>
+          <div>
+            <h3 id="confirmPasswordTitle" class="modal-title modal-title--sm">Confirm Password</h3>
+            <p id="confirmPasswordSubtitle" class="modal-desc">Enter your login password to continue.</p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="confirmPasswordModal" aria-label="Close dialog">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
 
-    if (e.pointerType === 'mouse') {
-      cb.classList.add('is-dragging');
-      try { cb.setPointerCapture(e.pointerId); } catch (_) {}
-    }
-  });
+      <div id="confirmPasswordError" class="error-box is-hidden" hidden role="alert" aria-live="polite"></div>
 
-  cb.addEventListener('pointermove', e => {
-    if (activePointerId !== e.pointerId) return;
-    const m = cb._chartMeta;
-    if (!m?.pts.length) return;
+      <form id="confirmPasswordForm" class="modal-stack" novalidate>
+        <div>
+          <label for="confirmPasswordInput" class="form-label">Account Password</label>
+          <input id="confirmPasswordInput" type="password" autocomplete="current-password" required placeholder="Enter your password" class="lc-input" />
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn--ghost" data-close-modal="confirmPasswordModal">Cancel</button>
+          <button type="submit" id="confirmPasswordSubmitBtn" class="btn btn--primary">Verify</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
-    const dxPx = e.clientX - dragStartX;
-    const dyPx = e.clientY - dragStartY;
+  <!-- ==================== MODAL 6: UNLOCKED BANK DETAILS VIEWER ==================== -->
+  <div id="bankDetailsModal" class="modal-backdrop modal-backdrop--viewer is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="bankDetailsModalTitle">
+    <div class="lc-card modal-dialog modal-dialog--md modal-stack">
+      <div class="modal-head">
+        <div>
+          <h3 id="bankDetailsModalTitle" class="modal-title modal-title--sm">Bank Details</h3>
+          <p id="bankDetailsAccSub" class="modal-desc">Cleared from memory when closed</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="bankDetailsModal" aria-label="Close dialog">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
 
-    if (!hasMovedHoriz) {
-      if (Math.abs(dxPx) < 5 && Math.abs(dyPx) < 5) return;
-      // If user is clearly scrolling vertically on touch, release drag so page scrolls smoothly
-      if (e.pointerType !== 'mouse' && Math.abs(dyPx) > Math.abs(dxPx) * 1.2) {
-        activePointerId = null;
-        return;
-      }
-      hasMovedHoriz = true;
-      cb.classList.add('is-dragging');
-      try { cb.setPointerCapture(e.pointerId); } catch (_) {}
-    }
+      <div id="bankDetailsBody" class="acc-manager-list"></div>
 
-    const now = performance.now();
-    const dt = Math.max(1, now - lastMoveTime);
-    const scale = m.W / Math.max(1, cb.getBoundingClientRect().width);
-    velocityX = ((e.clientX - lastMoveX) * scale) / dt;
-    lastMoveX = e.clientX;
-    lastMoveTime = now;
+      <div class="modal-foot modal-foot--between">
+        <button type="button" id="bankDetailsEditBtn" class="btn btn--surface text-saffron">Edit Details</button>
+        <button type="button" class="btn btn--primary" data-close-modal="bankDetailsModal">Done &amp; Lock</button>
+      </div>
+    </div>
+  </div>
 
-    // Apply soft rubber-band resistance past first/last bucket
-    let rawTx = dragStartTx + dxPx * scale;
-    if (rawTx > m.maxTx) rawTx = m.maxTx + (rawTx - m.maxTx) * 0.25;
-    else if (rawTx < m.minTx) rawTx = m.minTx + (rawTx - m.minTx) * 0.25;
+  <!-- Toast Notifications -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-    applyChartSlideFrame(rawTx, false, true);
-  });
-
-  const finishDrag = (e) => {
-    if (activePointerId !== e.pointerId) return;
-    const wasDrag = hasMovedHoriz;
-    activePointerId = null;
-    hasMovedHoriz = false;
-    cb.classList.remove('is-dragging');
-    try { cb.releasePointerCapture(e.pointerId); } catch (_) {}
-
-    const m = cb._chartMeta;
-    if (!m?.pts.length) return;
-
-    if (!wasDrag) {
-      // Quick tap: jump directly to whichever bucket was tapped
-      const rect = cb.getBoundingClientRect();
-      const tapSvgX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * m.W;
-      const tappedIdx = Math.round((tapSvgX - m.currentTx) / m.spacing);
-      animateChartToIndex(tappedIdx, 260);
-      return;
-    }
-
-    // Flick momentum + auto-snap to nearest bucket
-    const projectedTx = Math.max(m.minTx, Math.min(m.maxTx, m.currentTx + velocityX * 95));
-    const snapIdx = Math.max(0, Math.min(m.pts.length - 1, Math.round((m.centerX - projectedTx) / m.spacing)));
-    animateChartToIndex(snapIdx, 240);
-  };
-
-  cb.addEventListener('pointerup', finishDrag);
-  cb.addEventListener('pointercancel', finishDrag);
-
-  // Desktop keyboard arrows
-  cb.addEventListener('keydown', e => {
-    const m = cb._chartMeta;
-    if (!m?.pts.length) return;
-    const cur = state.pinnedScrubIdx ?? (m.pts.length - 1);
-    if (e.key === 'ArrowLeft' && cur > 0) {
-      e.preventDefault();
-      animateChartToIndex(cur - 1, 220);
-    } else if (e.key === 'ArrowRight' && cur < m.pts.length - 1) {
-      e.preventDefault();
-      animateChartToIndex(cur + 1, 220);
-    }
-  });
-
-  // Trackpad horizontal scroll support on desktop
-  let wheelTimer = null;
-  cb.addEventListener('wheel', e => {
-    const m = cb._chartMeta;
-    if (!m?.pts.length || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-    e.preventDefault();
-    if (state.snapAnimId) { cancelAnimationFrame(state.snapAnimId); state.snapAnimId = null; }
-    const nextTx = Math.max(m.minTx, Math.min(m.maxTx, m.currentTx - e.deltaX * 0.7));
-    applyChartSlideFrame(nextTx, false, true);
-    clearTimeout(wheelTimer);
-    wheelTimer = setTimeout(() => {
-      const snapIdx = Math.round((m.centerX - m.currentTx) / m.spacing);
-      animateChartToIndex(snapIdx, 200);
-    }, 110);
-  }, { passive: false });
-
-  // Responsive SVG ResizeObserver
-  if (typeof ResizeObserver !== 'undefined') {
-    let raf;
-    const ro = new ResizeObserver(() => {
-      if (!state.computed) return;
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        renderBalanceTrendChart(state.computed);
-        renderInOutBarChart(state.computed);
-      });
-    });
-    ro.observe(cb);
-    ro.observe(document.getElementById('inOutChartContainer'));
-  }
-
-  // Smart SMS Import Drawer
-  const toggleSms = f => {
-    const d = document.getElementById('smsImportDrawer');
-    const o = typeof f === 'boolean' ? f : !d.classList.contains('open');
-    d.classList.toggle('open', o);
-    d.setAttribute('aria-hidden', String(!o));
-    document.getElementById('toggleSmsImportBtn')?.setAttribute('aria-expanded', String(o));
-    if (o) syncMasterScopeControls();
-  };
-  document.getElementById('toggleSmsImportBtn').addEventListener('click', () => toggleSms());
-  document.getElementById('closeSmsImportBtn').addEventListener('click', () => toggleSms(false));
-  document.getElementById('runSmsImportBtn').addEventListener('click', runSmsImportParse);
-  document.getElementById('discardStagedBtn').addEventListener('click', () => {
-    state.stagedSmsEntries = [];
-    setVisible(document.getElementById('stagedSmsWrap'), false);
-  });
-  document.getElementById('commitStagedBtn').addEventListener('click', async () => {
-    if (!state.accounts.length) return openAccountsModal();
-    const picked = state.stagedSmsEntries.filter(i => i.selected && i.amount > 0);
-    if (!picked.length) return showToast('Select at least one entry.', 'error');
-    const targetAcc = document.getElementById('smsImportAccountSelect').value || getInheritedAccountId();
-    try {
-      await saveTransactionsBatch(picked.map((it, i) => ({
-        ...it,
-        id: `tx_${Date.now()}_${i}`,
-        accountId: targetAcc,
-        notes: 'Imported via SMS',
-      })));
-      state.stagedSmsEntries = [];
-      setVisible(document.getElementById('stagedSmsWrap'), false);
-      document.getElementById('smsImportInput').value = '';
-      toggleSms(false);
-      showToast(`Imported ${picked.length} entr${picked.length === 1 ? 'y' : 'ies'}.`);
-    } catch (err) {
-      showToast(`Import failed: ${err?.message || 'Try again.'}`, 'error');
-    }
-  });
-
-  // Dashboard Buttons & Ledger Filters
-  document.getElementById('openAddTxBtn').addEventListener('click', () => openTxModal());
-  document.getElementById('openAccountsModalBtn').addEventListener('click', openAccountsModal);
-  document.getElementById('openBudgetsModalBtn').addEventListener('click', openBudgetsModal);
-  document.getElementById('exportCsvBtn').addEventListener('click', exportScopedCsv);
-
-  const clr = () => { state.selectedCategoryFilter = null; renderAll(); };
-  document.getElementById('clearCategoryFilterBtn').addEventListener('click', clr);
-  document.getElementById('donutClearFilterBtn').addEventListener('click', clr);
-
-  document.querySelectorAll('.ledger-type-btn').forEach(b => b.addEventListener('click', () => {
-    state.ledgerTypeFilter = b.dataset.ledgerType;
-    renderAll();
-  }));
-  document.getElementById('ledgerSearchInput').addEventListener('input', e => {
-    state.ledgerSearch = e.target.value;
-    if (state.computed) renderLedger(state.computed);
-  });
-
-  // Modals: Close, Backdrop, Escape & Tab Focus Trap
-  document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
-  ['confirmPasswordModal', 'bankDetailsModal', 'txModal', 'accountsModal', 'budgetsModal', 'confirmDeleteTxModal'].forEach(id => {
-    document.getElementById(id).addEventListener('click', e => {
-      if (e.target.id === id) closeModal(id);
-    });
-  });
-
-  document.addEventListener('keydown', e => {
-    if (!state.modalStack.length) return;
-    const top = state.modalStack[state.modalStack.length - 1];
-    if (e.key === 'Escape') {
-      closeModal(top.id);
-      return;
-    }
-    if (e.key === 'Tab') {
-      const modalEl = document.getElementById(top.id);
-      if (!modalEl) return;
-      const focusables = getFocusableElements(modalEl);
-      if (!focusables.length) return;
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-  });
-
-  // Password Confirmation & Bank Details
-  document.getElementById('confirmPasswordForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const pwd = document.getElementById('confirmPasswordInput').value;
-    const err = document.getElementById('confirmPasswordError');
-    const btn = document.getElementById('confirmPasswordSubmitBtn');
-    if (!pwd) {
-      err.textContent = 'Enter your password.';
-      setVisible(err, true);
-      return;
-    }
-    btn.disabled = true;
-    btn.textContent = 'Verifying…';
-    try {
-      await reauthenticateWithCredential(state.user, EmailAuthProvider.credential(state.user.email, pwd));
-      const cb2 = state.pendingPasswordCallback;
-      closeModal('confirmPasswordModal');
-      if (cb2) cb2();
-    } catch (_) {
-      err.textContent = 'Incorrect password. Please try again.';
-      setVisible(err, true);
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Verify';
-    }
-  });
-
-  document.getElementById('bankDetailsEditBtn').addEventListener('click', () => {
-    const a = state.accounts.find(x => x.id === state.viewingBankAccId);
-    closeModal('bankDetailsModal');
-    if (a) populateAccountEditForm(a, true);
-  });
-
-  document.getElementById('unlockEditBankDetailsBtn').addEventListener('click', () => {
-    const a = state.accounts.find(x => x.id === document.getElementById('accEditId').value);
-    if (a) {
-      requestPasswordConfirmation(`Enter password to edit details for ${a.name}.`, () => {
-        state.unlockedEditAccId = a.id;
-        syncBankDetailsEditLockUI(a);
-      });
-    }
-  });
-
-  // Transaction Form
-  document.querySelectorAll('.tx-type-tab').forEach(b => b.addEventListener('click', () => setTxModalType(b.dataset.txType)));
-  document.getElementById('txForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const amount = Number(document.getElementById('txAmount').value);
-    const date = document.getElementById('txDate').value;
-    const title = document.getElementById('txTitle').value.trim();
-    const accountId = document.getElementById('txAccount').value;
-    const toAccountId = document.getElementById('txToAccount').value;
-
-    if (!amount || amount <= 0 || !date || !title) return showToast('Fill amount, date, and description.', 'error');
-    if (date > todayLocalYMD()) return showToast('Date cannot be in the future.', 'error');
-    if (state.txModalType === 'transfer' && (state.accounts.length < 2 || accountId === toAccountId)) {
-      return showToast('Choose two different accounts.', 'error');
-    }
-
-    const editId = document.getElementById('txEditId').value;
-    try {
-      await saveTransaction({
-        id: editId || `tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        date,
-        title,
-        type: state.txModalType,
-        amount,
-        category: state.txModalCategory,
-        accountId,
-        toAccountId: state.txModalType === 'transfer' ? toAccountId : null,
-        method: document.getElementById('txMethod').value,
-        notes: document.getElementById('txNotes').value.trim(),
-      });
-      closeModal('txModal');
-      showToast(editId ? 'Entry updated.' : 'Entry logged.');
-    } catch (err) {
-      showToast(`Save failed: ${err?.message || 'Try again.'}`, 'error');
-    }
-  });
-
-  document.getElementById('confirmDeleteTxBtn').addEventListener('click', async () => {
-    if (!state.pendingDeleteTxId) return;
-    try {
-      await deleteTransaction(state.pendingDeleteTxId);
-      state.pendingDeleteTxId = null;
-      closeModal('confirmDeleteTxModal');
-      showToast('Transaction deleted.');
-    } catch (err) {
-      showToast(`Delete failed: ${err?.message || 'Try again.'}`, 'error');
-    }
-  });
-
-  // Account Form & Safe Delete
-  document.querySelectorAll('.bal-mode-btn').forEach(b => b.addEventListener('click', () => setAccBalanceMode(b.dataset.balMode)));
-  document.getElementById('accBalanceInput').addEventListener('input', updateAccountBalanceFormulaPreview);
-  document.getElementById('resetAccFormBtn').addEventListener('click', resetAccountForm);
-
-  document.getElementById('accountForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const name = document.getElementById('accName').value.trim();
-    const type = document.getElementById('accType').value;
-    const rawBal = document.getElementById('accBalanceInput').value.trim();
-    const entered = Number(rawBal);
-    if (!name || rawBal === '' || isNaN(entered)) return showToast('Enter a valid name and balance.', 'error');
-
-    const editId = document.getElementById('accEditId').value;
-    const existing = editId ? state.accounts.find(a => a.id === editId) : null;
-    const st = editId ? computeAccountLiveStats(editId) : { net: 0 };
-    const canSave = !editId || state.unlockedEditAccId === editId;
-
-    const ifscVal = canSave ? document.getElementById('accIfsc').value.trim().toUpperCase() : (existing?.ifscCode || '');
-    if (ifscVal && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscVal)) {
-      return showToast('Enter a valid 11-character IFSC code (e.g., HDFC0000123).', 'error');
-    }
-
-    try {
-      await saveAccount({
-        id: editId || `acc_${Date.now()}`,
-        name,
-        type,
-        openingBalance: state.accBalanceMode === 'current' ? entered - st.net : entered,
-        createdAt: existing?.createdAt || Date.now(),
-        accountNumber: canSave ? document.getElementById('accNumber').value.trim() : (existing?.accountNumber || ''),
-        ifscCode: ifscVal,
-        branch: canSave ? document.getElementById('accBranch').value.trim() : (existing?.branch || ''),
-      });
-      resetAccountForm();
-      renderAccountsManagerList();
-      showToast(editId ? 'Account updated.' : `Added "${name}".`);
-    } catch (err) {
-      showToast(`Account save failed: ${err?.message || 'Try again.'}`, 'error');
-    }
-  });
-
-  document.getElementById('cancelDeleteAccBtn').addEventListener('click', () => {
-    state.pendingDeleteAccId = null;
-    setVisible(document.getElementById('deleteAccountGuard'), false);
-  });
-
-  document.getElementById('confirmDeleteAccBtn').addEventListener('click', async () => {
-    const id = state.pendingDeleteAccId;
-    const target = document.getElementById('reassignTargetSelect').value || null;
-    if (!id) return;
-    try {
-      await deleteAccountWithReassign(id, target);
-      if (document.getElementById('accEditId').value === id) resetAccountForm();
-      state.pendingDeleteAccId = null;
-      setVisible(document.getElementById('deleteAccountGuard'), false);
-      renderAccountsManagerList();
-      showToast('Account removed.');
-    } catch (err) {
-      showToast(`Could not remove account: ${err?.message || 'Try again.'}`, 'error');
-    }
-  });
-
-  // Budgets Form
-  document.getElementById('budgetsForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const next = {};
-    document.querySelectorAll('[data-budget-cat]').forEach(i => {
-      const v = Number(i.value);
-      if (v > 0) next[i.dataset.budgetCat] = v;
-    });
-    try {
-      await saveBudgetsMap(next);
-      closeModal('budgetsModal');
-      showToast('Monthly budget caps saved.');
-    } catch (err) {
-      showToast(`Budget save failed: ${err?.message || 'Try again.'}`, 'error');
-    }
-  });
-}
-
-window.addEventListener('load', () => {
-  wireEvents();
-  initFirebaseApp();
-});
+  <!-- External Application Module -->
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
