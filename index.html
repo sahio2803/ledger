@@ -57,7 +57,6 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Disable long-press text selection on UI while keeping inputs editable */
     html, body, button, a, svg {
       -webkit-user-select: none;
       -moz-user-select: none;
@@ -73,7 +72,6 @@
       -webkit-touch-callout: default;
     }
 
-    /* Auth Gate Layout & Controls */
     .auth-gate {
       min-height: 100vh;
       display: flex;
@@ -289,7 +287,6 @@
 </head>
 <body>
 
-  <!-- ==================== STRICT FIREBASE LOGIN GATE (SIGN-IN ONLY) ==================== -->
   <section id="authGate" class="auth-gate" aria-label="Sign in">
     <div class="auth-wrap">
       <div class="auth-head">
@@ -348,10 +345,7 @@
     </div>
   </section>
 
-  <!-- ==================== PROTECTED DASHBOARD SHELL (Hidden until Authenticated) ==================== -->
   <div id="appShell" class="is-hidden" hidden>
-
-    <!-- Sticky Header -->
     <header class="topbar">
       <div class="topbar__inner">
         <div class="topbar__brand">
@@ -374,7 +368,6 @@
           </div>
         </div>
 
-        <!-- Mobile-only top-right quiet ghost Sign Out -->
         <button id="signOutBtnMobile" type="button" class="btn btn--ghost btn--signout topbar__signout-mobile" title="Sign Out" aria-label="Sign Out">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -383,7 +376,6 @@
           </svg>
         </button>
 
-        <!-- Primary Actions -->
         <nav class="topbar__actions" aria-label="Primary actions">
           <button id="toggleSmsImportBtn" type="button" class="btn btn--surface topbar__sms-btn"
             aria-expanded="false" aria-controls="smsImportDrawer" title="Smart SMS &amp; Statement Import">
@@ -422,10 +414,7 @@
       </div>
     </header>
 
-    <!-- Main Dashboard -->
     <main class="dashboard-main">
-
-      <!-- First-Time Onboarding Banner (shown when 0 accounts exist) -->
       <section id="emptyOnboardingBanner" class="lc-card onboarding-banner is-hidden" hidden>
         <div class="onboarding-banner__body">
           <span class="pill pill--saffron">Get Started</span>
@@ -443,7 +432,6 @@
         </button>
       </section>
 
-      <!-- 1. Compact Horizontal Accounts Strip -->
       <section aria-label="Accounts">
         <div class="section-head">
           <span class="section-eyebrow">Accounts</span>
@@ -452,7 +440,6 @@
         <div id="accountsStrip" class="accounts-strip hide-scrollbar scroll-fade-x"></div>
       </section>
 
-      <!-- 2. Collapsible Smart SMS & Statement Import Drawer -->
       <section id="smsImportDrawer" class="drawer-panel" aria-hidden="true">
         <div class="drawer-inner">
           <div class="lc-card sms-card">
@@ -502,9 +489,7 @@
         </div>
       </section>
 
-      <!-- 3. Row 1 Charts Grid: All Accounts (Banks & Cash) + Income vs Outflow -->
       <section class="charts-grid" aria-label="Primary charts">
-        <!-- Hero Balance Trend Card (Banks & Cash Only in All Accounts mode) -->
         <div class="lc-hero-chart-card chart-card charts-grid__trend">
           <div class="hero-chart-topbar">
             <span id="reconcileSubLabel" class="reconcile-label">Opening ₹0 + Net ₹0</span>
@@ -534,14 +519,12 @@
             <svg id="balanceChartSvg" class="chart-svg" role="img" aria-label="Balance Trend Line Chart"></svg>
           </div>
 
-          <!-- Multi-Line All-Accounts Inspection Pill & Interactive Color Legend -->
           <div id="chartInspectWrap" class="chart-inspect-wrap is-hidden" hidden>
             <div id="chartInspectBanner" class="chart-inspect-pill"></div>
           </div>
           <div id="chartAccountLegend" class="chart-legend hide-scrollbar scroll-fade-x is-hidden" hidden aria-label="Account lines legend"></div>
         </div>
 
-        <!-- Income vs Outflow Bars (Spotlight Center-Locked Swipe Scrubber) -->
         <div class="lc-card chart-card charts-grid__inout">
           <div class="inout-head">
             <div>
@@ -561,9 +544,7 @@
         </div>
       </section>
 
-      <!-- 4. Row 2 Split: Dedicated Credit Cards Chart (7 cols) + 6-Month Cashflow KPIs (5 cols) -->
       <section class="charts-grid" aria-label="Credit cards and period cashflow">
-        <!-- Dedicated Credit Cards Dues & Utilization Chart -->
         <div id="cardChartSection" class="lc-card chart-card charts-grid__trend">
           <div class="card-chart-head">
             <div class="min-w-0">
@@ -584,7 +565,6 @@
             </div>
           </div>
 
-          <!-- Empty state when user has 0 credit cards -->
           <div id="cardChartEmptyState" class="card-chart-empty">
             <div class="card-chart-empty__icon">
               <svg class="icon icon--lg text-saffron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -599,7 +579,6 @@
             <button id="cardChartAddBtn" type="button" class="btn btn--surface btn--sm">+ Add Credit Card</button>
           </div>
 
-          <!-- Active Credit Cards Chart -->
           <div id="cardChartLiveWrap" class="card-chart-live is-hidden" hidden>
             <div class="card-due-hero">
               <div class="card-due-hero__left">
@@ -635,7 +614,6 @@
           </div>
         </div>
 
-        <!-- 6-Month Cashflow 2x2 KPI Panel (paired beside Credit Cards chart) -->
         <div class="charts-grid__inout cashflow-panel" aria-label="Period Summary">
           <div class="cashflow-panel__head">
             <span id="kpiSectionEyebrow" class="section-eyebrow">6-Month Cashflow</span>
@@ -681,9 +659,7 @@
         </div>
       </section>
 
-      <!-- 5. Category Spends Donut & Reconciled Transactions Ledger -->
       <section class="analytics-grid">
-        <!-- Category Spends & Budgets Donut -->
         <div class="lc-card chart-card analytics-grid__donut">
           <div class="donut-card__head">
             <div class="min-w-0">
@@ -713,7 +689,6 @@
           <div id="categoryLegendList" class="cat-legend-list lc-scroll"></div>
         </div>
 
-        <!-- Transactions Ledger -->
         <div id="ledgerCard" class="lc-card chart-card analytics-grid__ledger">
           <div class="ledger-head">
             <div class="ledger-head__left">
@@ -753,7 +728,6 @@
     </main>
   </div>
 
-  <!-- ==================== MODAL 1: LOG / EDIT TRANSACTION ==================== -->
   <div id="txModal" class="modal-backdrop is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="txModalTitle">
     <div class="lc-card modal-dialog lc-scroll">
       <div class="modal-head">
@@ -835,7 +809,6 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL 2: ACCOUNT MANAGER ==================== -->
   <div id="accountsModal" class="modal-backdrop is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="accountsModalTitle">
     <div class="lc-card modal-dialog modal-dialog--lg lc-scroll modal-stack">
       <div class="modal-head">
@@ -890,7 +863,6 @@
           </div>
         </div>
 
-        <!-- Bank Logo & Chart Line Color Picker -->
         <div class="subpanel">
           <div class="subpanel__head">
             <span class="subpanel__title">Logo &amp; Chart Line Color</span>
@@ -906,7 +878,6 @@
           </div>
         </div>
 
-        <!-- Standard Balance Mode (Savings / Current / Cash / UPI Wallet) -->
         <div id="accStandardBalPanel" class="subpanel">
           <div class="subpanel__head">
             <span class="subpanel__title">Balance Input Mode</span>
@@ -922,7 +893,6 @@
           <p id="accBalanceFormulaHint" class="form-hint tabular-nums">Stored Opening Balance = ₹0</p>
         </div>
 
-        <!-- Credit Card Panel (Shown when Account Type is Credit Card) -->
         <div id="accCreditCardPanel" class="subpanel is-hidden" hidden>
           <div class="subpanel__head">
             <span class="subpanel__title">Credit Card Details &amp; Limits</span>
@@ -935,12 +905,10 @@
             </div>
             <div>
               <label for="accCreditLimit" class="form-label form-label--sm">Max Limit (₹)</label>
-              <!-- Editable when adding a card, or after password unlock when editing -->
               <div id="accCreditLimitWrap">
                 <input id="accCreditLimit" type="number" step="0.01" min="0" placeholder="100000" class="lc-input lc-input--compact tabular-nums" />
                 <p id="accLimitAddHint" class="form-hint cc-limit-note">Password required to edit later</p>
               </div>
-              <!-- Password-locked state when editing an existing card -->
               <div id="accLimitLockedBox" class="cc-limit-lock-box is-hidden" hidden>
                 <span id="accLimitLockedVal" class="cc-limit-lock-box__val tabular-nums">₹0</span>
                 <button type="button" id="unlockCardLimitBtn" class="btn btn--saffron-soft btn--sm cc-limit-lock-box__btn">Unlock Limit</button>
@@ -957,7 +925,6 @@
           <p class="form-hint">Only the last 4 digits are saved &mdash; never enter full card number, expiry, or CVV.</p>
         </div>
 
-        <!-- On-Demand Password-Gated Bank Details Vault (Hidden for Credit Cards) -->
         <div id="accBankVaultPanel" class="subpanel">
           <div class="subpanel__head">
             <span class="subpanel__title">Bank Details Vault <span class="text-muted">(Optional)</span></span>
@@ -1002,7 +969,6 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL 3: MONTHLY BUDGET CAPS ==================== -->
   <div id="budgetsModal" class="modal-backdrop is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="budgetsModalTitle">
     <div class="lc-card modal-dialog modal-dialog--flex">
       <div class="modal-head">
@@ -1028,7 +994,6 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL 4: CONFIRM DELETE TRANSACTION ==================== -->
   <div id="confirmDeleteTxModal" class="modal-backdrop is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="confirmDeleteTxTitle">
     <div class="lc-card modal-dialog modal-dialog--sm modal-stack">
       <div>
@@ -1042,7 +1007,6 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL 5: CONFIRM PASSWORD (RE-AUTH) ==================== -->
   <div id="confirmPasswordModal" class="modal-backdrop modal-backdrop--auth is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="confirmPasswordTitle">
     <div class="lc-card modal-dialog modal-dialog--sm modal-stack">
       <div class="modal-head">
@@ -1081,7 +1045,6 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL 6: UNLOCKED BANK DETAILS VIEWER ==================== -->
   <div id="bankDetailsModal" class="modal-backdrop modal-backdrop--viewer is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="bankDetailsModalTitle">
     <div class="lc-card modal-dialog modal-dialog--md modal-stack">
       <div class="modal-head">
@@ -1106,10 +1069,8 @@
     </div>
   </div>
 
-  <!-- Toast Notifications -->
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- External Application Module -->
   <script type="module" src="./app.js"></script>
 </body>
 </html>
