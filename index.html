@@ -532,21 +532,29 @@
             class="balance-chart-container">
             <svg id="balanceChartSvg" class="chart-svg" role="img" aria-label="Balance Trend Line Chart"></svg>
           </div>
+
+          <!-- Multi-Line All-Accounts Inspection Pill & Interactive Color Legend -->
+          <div id="chartInspectWrap" class="chart-inspect-wrap is-hidden" hidden>
+            <div id="chartInspectBanner" class="chart-inspect-pill"></div>
+          </div>
+          <div id="chartAccountLegend" class="chart-legend hide-scrollbar is-hidden" hidden aria-label="Account lines legend"></div>
         </div>
 
-        <!-- Income vs Outflow Bars -->
+        <!-- Income vs Outflow Bars (Center-Locked Swipe Scrubber) -->
         <div class="lc-card chart-card charts-grid__inout">
           <div class="inout-head">
             <div>
               <h2 class="card-title">Income vs Outflow</h2>
-              <p id="inOutHoverReadout" class="card-subtitle">Hover or tap any bucket for exact totals</p>
+              <p id="inOutHoverReadout" class="card-subtitle">Swipe or tap any period for exact totals</p>
             </div>
             <div class="inout-legend">
               <span class="legend-item"><span class="legend-swatch legend-swatch--in"></span>In</span>
               <span class="legend-item"><span class="legend-swatch legend-swatch--out"></span>Out</span>
             </div>
           </div>
-          <div id="inOutChartContainer" class="inout-chart-container">
+          <div id="inOutChartContainer" tabindex="0" role="slider"
+            aria-label="Income vs Outflow scrubber — swipe left or right, tap a period, or use arrow keys"
+            class="inout-chart-container">
             <svg id="inOutChartSvg" class="chart-svg" role="img" aria-label="Income vs Outflow Bar Chart"></svg>
           </div>
         </div>
@@ -751,7 +759,7 @@
       <div class="modal-head">
         <div>
           <h3 id="accountsModalTitle" class="modal-title">Manage Bank Accounts &amp; Wallets</h3>
-          <p class="modal-desc">Set true starting balances or auto-calculate from your current balance.</p>
+          <p class="modal-desc">Set true starting balances, bank logos, colors, or credit card limits.</p>
         </div>
         <button type="button" class="icon-btn" data-close-modal="accountsModal" aria-label="Close dialog">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -786,7 +794,7 @@
         <div class="form-grid-2">
           <div>
             <label for="accName" class="form-label">Account Name</label>
-            <input id="accName" type="text" maxlength="80" required placeholder="e.g., HDFC Savings, Cash Wallet" class="lc-input" />
+            <input id="accName" type="text" maxlength="80" required placeholder="e.g., HDFC Savings, Regalia Card" class="lc-input" />
           </div>
           <div>
             <label for="accType" class="form-label">Account Type</label>
@@ -800,7 +808,24 @@
           </div>
         </div>
 
+        <!-- Bank Logo & Chart Line Color Picker -->
         <div class="subpanel">
+          <div class="subpanel__head">
+            <span class="subpanel__title">Bank Logo &amp; Chart Line Color</span>
+            <span class="form-hint">Auto-suggested from IFSC prefix</span>
+          </div>
+          <div id="accLogoPickerGrid" class="logo-picker-grid" role="group" aria-label="Choose bank logo"></div>
+          <div class="color-picker-row">
+            <div id="accColorSwatches" class="color-swatches" role="group" aria-label="Choose account color"></div>
+            <label class="color-custom-wrap" title="Pick a custom color">
+              <input id="accColorCustom" type="color" value="#3B82F6" aria-label="Custom account color" />
+              <span>Custom</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Standard Balance Mode (Savings / Current / Cash / UPI Wallet) -->
+        <div id="accStandardBalPanel" class="subpanel">
           <div class="subpanel__head">
             <span class="subpanel__title">Balance Input Mode</span>
             <div class="segmented">
@@ -815,10 +840,35 @@
           <p id="accBalanceFormulaHint" class="form-hint tabular-nums">Stored Opening Balance = ₹0</p>
         </div>
 
+        <!-- Credit Card Panel (Shown when Account Type is Credit Card) -->
+        <div id="accCreditCardPanel" class="subpanel is-hidden" hidden>
+          <div class="subpanel__head">
+            <span class="subpanel__title">Credit Card Details &amp; Limits</span>
+            <span class="form-hint">Max limit never inflates cash total</span>
+          </div>
+          <div class="form-grid-3">
+            <div>
+              <label for="accCardLast4" class="form-label form-label--sm">Card Last 4 Digits</label>
+              <input id="accCardLast4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="4821" class="lc-input lc-input--compact tabular-nums" />
+            </div>
+            <div>
+              <label for="accCreditLimit" class="form-label form-label--sm">Max Limit (₹)</label>
+              <input id="accCreditLimit" type="number" step="0.01" min="0" placeholder="100000" class="lc-input lc-input--compact tabular-nums" />
+            </div>
+            <div>
+              <label for="accCardUsed" class="form-label form-label--sm">Used Limit (₹)</label>
+              <input id="accCardUsed" type="number" step="0.01" min="0" placeholder="0" class="lc-input lc-input--compact tabular-nums" />
+            </div>
+          </div>
+          <p id="accCreditFormulaHint" class="form-hint tabular-nums">Available ₹0 • Stored Debt ₹0</p>
+          <p class="form-hint">Only the last 4 digits are saved &mdash; never enter full card number, expiry, or CVV.</p>
+        </div>
+
+        <!-- On-Demand Password-Gated Bank Details Vault -->
         <div class="subpanel">
           <div class="subpanel__head">
-            <span class="subpanel__title">Bank Details <span class="text-muted">(Optional)</span></span>
-            <span class="form-hint">Password required to view/edit later</span>
+            <span class="subpanel__title">Bank Details Vault <span class="text-muted">(Optional)</span></span>
+            <span class="form-hint">Fetched only after password check</span>
           </div>
 
           <div id="accBankLockedBox" class="bank-lock-box is-hidden" hidden>
@@ -829,7 +879,7 @@
               </svg>
               <div class="min-w-0">
                 <div id="accBankLockedHint" class="bank-lock-box__title truncate">Protected bank details</div>
-                <div class="bank-lock-box__sub">A/C No., IFSC &amp; Branch hidden</div>
+                <div class="bank-lock-box__sub">Not loaded into browser until unlocked</div>
               </div>
             </div>
             <button type="button" id="unlockEditBankDetailsBtn" class="btn btn--saffron-soft btn--sm">Confirm Password</button>
@@ -841,7 +891,7 @@
               <input id="accNumber" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="50100482914821" class="lc-input lc-input--compact tabular-nums" />
             </div>
             <div>
-              <label for="accIfsc" class="form-label form-label--sm">IFSC Code</label>
+              <label for="accIfsc" class="form-label form-label--sm">IFSC Code <span class="text-muted">(Auto-logo)</span></label>
               <input id="accIfsc" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="HDFC0000123" class="lc-input lc-input--compact lc-input--upper tabular-nums" />
             </div>
             <div>
@@ -849,6 +899,7 @@
               <input id="accBranch" type="text" maxlength="100" autocomplete="off" placeholder="Malad West" class="lc-input lc-input--compact" />
             </div>
           </div>
+          <p id="accBankVaultStatus" class="form-hint is-hidden" hidden></p>
         </div>
 
         <div class="modal-foot">
@@ -943,7 +994,7 @@
       <div class="modal-head">
         <div>
           <h3 id="bankDetailsModalTitle" class="modal-title modal-title--sm">Bank Details</h3>
-          <p id="bankDetailsAccSub" class="modal-desc">Locks automatically when closed</p>
+          <p id="bankDetailsAccSub" class="modal-desc">Cleared from memory when closed</p>
         </div>
         <button type="button" class="icon-btn" data-close-modal="bankDetailsModal" aria-label="Close dialog">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
