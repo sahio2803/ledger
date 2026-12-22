@@ -232,11 +232,11 @@ function getAccountColor(acc, idx = 0) {
   if (logoKey !== 'none' && BANK_LOGO_MAP[logoKey]) return BANK_LOGO_MAP[logoKey].defaultColor;
   return DEFAULT_SERIES_COLORS[idx % DEFAULT_SERIES_COLORS.length];
 }
-
-// CIBIL-aligned utilization stops: 0-30% green, 31-75% saffron, 76%+ rose
+// CIBIL-aligned utilization stops matching chart threshold lines:
+// 0–30% Emerald (healthy), 31–70% Amber-Yellow (caution), >70% Rose (high/over)
 function getUtilFillClass(rawPct) {
-  if (rawPct >= 76) return 'budget-bar__fill--over';
-  if (rawPct >= 31) return 'budget-bar__fill--warn';
+  if (rawPct > 70) return 'budget-bar__fill--over';
+  if (rawPct > 30) return 'cc-util-fill--warn';
   return 'budget-bar__fill--ok';
 }
 
@@ -492,6 +492,7 @@ const state = {
   pendingDeleteAccId: null,
   pendingDeleteTxId: null,
   unlockedEditAccId: null,
+  unlockedCardLimitAccId: null,
   viewingBankAccId: null,
   pendingPasswordCallback: null,
   stagedSmsEntries: [],
@@ -508,6 +509,7 @@ const state = {
   inOutSnapAnimId: null,
 
   cardChartScopeId: 'all',
+  cardChartScaleMode: 'limit', // 'limit' | 'fit'
   cardPinnedIdx: null,
   cardLastScrubIdx: -1,
   cardSnapAnimId: null,
@@ -651,6 +653,7 @@ function handleLoggedOutState() {
   state.expandMinorCats = false;
   state.stagedSmsEntries = [];
   state.unlockedEditAccId = null;
+  state.unlockedCardLimitAccId = null;
   state.viewingBankAccId = null;
   state.pendingPasswordCallback = null;
   state.editingCardUsedOriginal = null;
@@ -661,6 +664,7 @@ function handleLoggedOutState() {
   state.inOutPinnedIdx = null;
   state.inOutLastScrubIdx = -1;
   state.cardChartScopeId = 'all';
+  state.cardChartScaleMode = 'limit';
   state.cardPinnedIdx = null;
   state.cardLastScrubIdx = -1;
   state.hoveredCardChartId = null;
@@ -2232,6 +2236,8 @@ function renderCreditCardsChart(data) {
   const emptyBox = document.getElementById('cardChartEmptyState');
   const liveWrap = document.getElementById('cardChartLiveWrap');
   const controls = document.getElementById('cardChartControls');
+  const scaleToggle = document.getElementById('cardScaleToggle');
+  const subText = document.getElementById('cardChartSubText');
   const topMeta = document.getElementById('cardChartTopMeta');
   const scopeSel = document.getElementById('cardChartScopeSelect');
 
@@ -2240,22 +2246,40 @@ function renderCreditCardsChart(data) {
     setVisible(emptyBox, true);
     setVisible(liveWrap, false);
     setVisible(controls, false);
+    if (subText) subText.textContent = 'Outstanding dues & utilization across your cards';
     topMeta.textContent = 'Separate from bank cash';
     return;
   }
 
   setVisible(emptyBox, false);
   setVisible(liveWrap, true);
+  setVisible(controls, true);
 
-  // Scope selector appears when 2+ credit cards exist
-  if (cards.length >= 2) {
-    setVisible(controls, true);
-    scopeSel.innerHTML = `<option value="all">All cards (${cards.length})</option>` + cards
-      .map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(formatAccountDisplayName(s.account))}</option>`)
-      .join('');
-    scopeSel.value = state.cardChartScopeId;
-  } else {
-    setVisible(controls, false);
+  // Scope selector stays visible for 1+ cards so users can return to the unselected overview
+  scopeSel.innerHTML = `<option value="all">${cards.length === 1 ? 'Overview' : `All cards (${cards.length})`}</option>` + cards
+    .map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(formatAccountDisplayName(s.account))}</option>`)
+    .join('');
+  scopeSel.value = state.cardChartScopeId;
+
+  const isSingleSelected = state.cardChartScopeId !== 'all' && data.scopedCardSeries.length === 1;
+  const singleCardSeries = isSingleSelected ? data.scopedCardSeries[0] : null;
+  const singleLimit = isSingleSelected ? Math.max(0, Number(singleCardSeries.account.creditLimit) || 0) : 0;
+  const showLimitLines = isSingleSelected && singleLimit > 0;
+
+  if (subText) {
+    subText.textContent = isSingleSelected
+      ? (singleLimit > 0
+          ? `${singleCardSeries.name} • CIBIL limit thresholds (30% / 70% / MAX)`
+          : `${singleCardSeries.name} • Set a max limit to see CIBIL threshold lines`)
+      : 'Overview • Tap a card chip to inspect CIBIL limit thresholds';
+  }
+
+  // Fit / Limit toggle appears when inspecting a single card with a configured limit
+  setVisible(scaleToggle, showLimitLines);
+  if (showLimitLines && scaleToggle) {
+    scaleToggle.querySelectorAll('.cc-scale-btn').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.ccScale === state.cardChartScaleMode);
+    });
   }
 
   const limit = data.cardTotalLimit;
@@ -2272,18 +2296,18 @@ function renderCreditCardsChart(data) {
   if (state.cardSnapAnimId) { cancelAnimationFrame(state.cardSnapAnimId); state.cardSnapAnimId = null; }
 
   const W = Math.max(300, Math.round(container.clientWidth || 560));
-  const H = Math.max(176, Math.round(container.clientHeight || 196));
-  const pad = { top: 20, bottom: 46 };
+  const H = Math.max(196, Math.round(container.clientHeight || 214));
+  const pad = { top: 22, bottom: 48 };
   const plotH = H - pad.top - pad.bottom;
   const centerX = W / 2;
   const spacing = Math.max(72, Math.min(108, W / 4.2));
-  const axisY = H - 15;
+  const axisY = H - 16;
   const capW = W < 400 ? 36 : 42;
 
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
+  // Default overview draws all cards softly behind Combined Total Due (no single-card threshold lines)
   const showMultiCards = state.cardChartScopeId === 'all' && cards.length > 1;
-  const singleCardSeries = state.cardChartScopeId !== 'all' ? data.scopedCardSeries[0] : null;
   const mainStroke = singleCardSeries ? singleCardSeries.color : '#FB7185';
   const totalVals = data.cardTotalDueSeries;
   const allVals = showMultiCards
@@ -2291,10 +2315,17 @@ function renderCreditCardsChart(data) {
     : totalVals;
   const avgVal = totalVals.reduce((s, v) => s + v, 0) / (totalVals.length || 1);
 
-  let minV = 0;
-  let maxV = Math.max(...allVals, avgVal, limit > 0 ? Math.min(limit, Math.max(1000, ...allVals) * 1.15) : 1000);
-  if (maxV <= 0) maxV = 1000;
-  else maxV *= 1.18;
+  const minV = 0;
+  let maxV = 1000;
+  if (showLimitLines && state.cardChartScaleMode === 'limit') {
+    // Frame 100% MAX line cleanly near top; expand automatically if over-limit
+    maxV = Math.max(singleLimit * 1.16, Math.max(0, ...allVals) * 1.14, 1000);
+  } else if (showLimitLines && state.cardChartScaleMode === 'fit') {
+    // Tightly zoom around actual spending curve for low-spend months
+    maxV = Math.max(...allVals, 1000) * 1.22;
+  } else {
+    maxV = Math.max(...allVals, avgVal, 1000) * 1.18;
+  }
 
   const yFor = v => pad.top + plotH - ((v - minV) / (maxV - minV)) * plotH;
   const avgY = Math.max(pad.top + 13, Math.min(pad.top + plotH - 13, yFor(avgVal)));
@@ -2319,6 +2350,42 @@ function renderCreditCardsChart(data) {
   const ap = pts[activeIdx];
   const pText = ap.bucket.shortLabel;
   const pW = Math.max(54, pText.length * 8 + 22);
+
+  // Build CIBIL threshold lines (30% Emerald dashed, 70% Amber-Yellow dashed, 100% Rose solid)
+  let referenceLinesHtml = '';
+  let referencePillsHtml = '';
+  let drawnThresholdCount = 0;
+
+  if (showLimitLines) {
+    const thresholds = [
+      { key: 'max',  value: singleLimit,        label: `MAX ${fmtAvgBadgeINR(singleLimit)}`,       stroke: '#F43F5E', width: 1.5,  dash: '',    strokeOp: 0.8,  pillBg: '#1F131A', pillText: '#FDA4AF' },
+      { key: 'c70',  value: singleLimit * 0.7,  label: `70% ${fmtAvgBadgeINR(singleLimit * 0.7)}`, stroke: '#EAB308', width: 1.25, dash: '5 5', strokeOp: 0.65, pillBg: '#1C1910', pillText: '#FDE047' },
+      { key: 'c30',  value: singleLimit * 0.3,  label: `30% ${fmtAvgBadgeINR(singleLimit * 0.3)}`, stroke: '#34D399', width: 1.25, dash: '5 5', strokeOp: 0.58, pillBg: '#0E1C1A', pillText: '#6EE7B7' },
+    ];
+
+    thresholds.forEach(th => {
+      if (th.value > maxV) return;
+      drawnThresholdCount++;
+      const ty = Math.max(pad.top + 8, Math.min(pad.top + plotH - 8, yFor(th.value)));
+      const tw = Math.max(66, th.label.length * 6.4 + 16);
+      referenceLinesHtml += `<line x1="${tw + 8}" y1="${ty.toFixed(2)}" x2="${W - 4}" y2="${ty.toFixed(2)}" stroke="${th.stroke}" stroke-width="${th.width}" stroke-opacity="${th.strokeOp}"${th.dash ? ` stroke-dasharray="${th.dash}"` : ''}/>`;
+      referencePillsHtml += `
+        <g pointer-events="none">
+          <rect x="4" y="${(ty - 9.5).toFixed(2)}" width="${tw}" height="19" rx="9.5" fill="${th.pillBg}" stroke="${th.stroke}" stroke-opacity="0.72" stroke-width="1.1"/>
+          <text x="${(4 + tw / 2).toFixed(2)}" y="${(ty + 3.4).toFixed(2)}" text-anchor="middle" fill="${th.pillText}" font-size="9.6" font-weight="700">${escapeHtml(th.label)}</text>
+        </g>
+      `;
+    });
+  } else {
+    // Unselected overview (or card with no limit set): show the clean dashed AVG. baseline
+    referenceLinesHtml = `<line x1="${avgPillW + 8}" y1="${avgY}" x2="${W - 4}" y2="${avgY}" stroke="rgba(148,163,184,0.2)" stroke-width="1.2" stroke-dasharray="4 6"/>`;
+    referencePillsHtml = `
+      <g>
+        <rect x="4" y="${avgY - 11.5}" width="${avgPillW}" height="23" rx="11.5" fill="#8E94A0" stroke="#111620" stroke-width="2"/>
+        <text x="${4 + avgPillW / 2}" y="${avgY + 3.6}" text-anchor="middle" fill="#070A0F" font-size="10.5" font-weight="700">${escapeHtml(avgText)}</text>
+      </g>
+    `;
+  }
 
   const xLabels = pts.map((p, i) =>
     `<text data-cc-axis-idx="${i}" x="${p.x}" y="${axisY + 4}" text-anchor="middle" fill="#94A3B8" font-size="12" font-weight="500" style="cursor:pointer">${escapeHtml(p.bucket.shortLabel)}</text>`
@@ -2345,6 +2412,11 @@ function renderCreditCardsChart(data) {
   `).join('');
 
   const plotBottomY = pad.top + plotH + 10;
+
+  // Dark halo stroke underneath the card curve keeps red banks (Kotak/HSBC) distinct over Rose MAX
+  const mainCurveHalo = showLimitLines
+    ? `<path d="${spline.path}" fill="none" stroke="#111620" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.72" pointer-events="none"/>`
+    : '';
 
   svg.innerHTML = `
     <defs>
@@ -2375,8 +2447,7 @@ function renderCreditCardsChart(data) {
       </filter>
     </defs>
 
-    <line x1="${avgPillW + 8}" y1="${avgY}" x2="${W - 4}" y2="${avgY}"
-      stroke="rgba(148,163,184,0.2)" stroke-width="1.2" stroke-dasharray="4 6"/>
+    ${referenceLinesHtml}
 
     <rect x="${centerX - capW / 2}" y="${pad.top - 5}"
       width="${capW}" height="${plotH + 9}" rx="${capW / 2}"
@@ -2384,15 +2455,13 @@ function renderCreditCardsChart(data) {
 
     <g id="ccSlideGroup" transform="translate(${translateX.toFixed(2)}, 0)">
       ${multiPathsHtml}
+      ${mainCurveHalo}
       <path id="ccTotalLineVisual" d="${spline.path}" fill="none" stroke="${escapeHtml(mainStroke)}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
     </g>
 
     <rect x="0" y="0" width="${W}" height="${plotBottomY}" fill="url(#ccSpotlightVignette)" pointer-events="none"/>
 
-    <g>
-      <rect x="4" y="${avgY - 11.5}" width="${avgPillW}" height="23" rx="11.5" fill="#8E94A0" stroke="#111620" stroke-width="2"/>
-      <text x="${4 + avgPillW / 2}" y="${avgY + 3.6}" text-anchor="middle" fill="#070A0F" font-size="10.5" font-weight="700">${escapeHtml(avgText)}</text>
-    </g>
+    ${referencePillsHtml}
 
     ${multiDotsHtml}
 
@@ -2432,6 +2501,8 @@ function renderCreditCardsChart(data) {
     tangents: spline.tangents,
     cardLinesData,
     showMultiCards,
+    showLimitLines,
+    drawnThresholdCount,
     limit,
     W,
     H,
@@ -2457,52 +2528,84 @@ function renderCreditCardsChart(data) {
     payBtn.textContent = singleCardSeries ? 'Pay Bill' : `Pay ${payTarget.name.slice(0, 10)}`;
   }
 
-  renderCardChartLegend(cardLinesData);
+  renderCardChartLegend(cards, showLimitLines, drawnThresholdCount);
   applyCardChartSlideFrame(translateX, true);
 }
 
-function renderCardChartLegend(cardLinesData) {
+function renderCardChartLegend(cards, showLimitLines = false, drawnThresholdCount = 0) {
   const legend = document.getElementById('cardChartLegend');
+  const inspectWrap = document.getElementById('cardChartInspectWrap');
   if (!legend) return;
-  if (!cardLinesData || cardLinesData.length < 2) {
+
+  if (!cards || !cards.length) {
     setVisible(legend, false);
     legend.innerHTML = '';
-    setVisible(document.getElementById('cardChartInspectWrap'), false);
+    setVisible(inspectWrap, false);
     return;
   }
 
   setVisible(legend, true);
-  legend.innerHTML = `
-    <span class="chart-legend-chip" style="border-color:rgba(251,113,133,0.4);color:#FDA4AF;cursor:default;">
+  const isAll = state.cardChartScopeId === 'all';
+  const chipsHtml = `
+    <button type="button" data-cc-pick="all" class="chart-legend-chip ${isAll ? 'is-active' : ''}"
+      aria-pressed="${isAll}" style="${isAll ? 'border-color:rgba(251,113,133,0.55);color:#FDA4AF;' : ''}">
       <span class="chart-legend-chip__line" style="border-top-color:#FB7185;"></span>
-      <span>Total Due</span>
-    </span>
-    ${cardLinesData.map(s => `
-      <button type="button" data-cc-legend="${escapeHtml(s.id)}" class="chart-legend-chip"
-        aria-pressed="${state.pinnedCardChartId === s.id}">
-        ${renderBankBadgeHtml(s.logoKey, s.color, 'xs')}
-        <span class="chart-legend-chip__line" style="border-top-color:${escapeHtml(s.color)};"></span>
-        <span>${escapeHtml(s.name)}</span>
-      </button>
-    `).join('')}
+      <span>${cards.length === 1 ? 'Overview' : 'All'}</span>
+    </button>
+    ${cards.map(s => {
+      const isSelected = state.cardChartScopeId === s.id;
+      return `
+        <button type="button" data-cc-pick="${escapeHtml(s.id)}"
+          class="chart-legend-chip ${isSelected ? 'is-active' : ''}"
+          aria-pressed="${isSelected}"
+          style="${isSelected ? `border-color:${escapeHtml(s.color)};` : ''}">
+          ${renderBankBadgeHtml(s.logoKey, s.color, 'xs')}
+          <span class="chart-legend-chip__line" style="border-top-color:${escapeHtml(s.color)};"></span>
+          <span>${escapeHtml(s.name)}</span>
+        </button>
+      `;
+    }).join('')}
   `;
+
+  // Quiet CIBIL threshold legend underneath when a single card with a limit is isolated
+  const thresholdKeyHtml = showLimitLines
+    ? `<div class="cc-threshold-legend">
+         <span class="cc-thresh-item"><span class="cc-thresh-line cc-thresh-line--safe"></span>30% CIBIL Safe</span>
+         <span class="cc-thresh-item"><span class="cc-thresh-line cc-thresh-line--caution"></span>70% Caution</span>
+         <span class="cc-thresh-item"><span class="cc-thresh-line cc-thresh-line--max"></span>100% Max Limit</span>
+         ${state.cardChartScaleMode === 'fit' && drawnThresholdCount === 0 ? `<span class="text-muted">&bull; Switch to Limit to view lines</span>` : ''}
+       </div>`
+    : '';
+
+  // Keep chip bar + optional threshold key cleanly laid out inside legend area
+  legend.style.flexDirection = 'column';
+  legend.style.alignItems = 'flex-start';
+  legend.innerHTML = `<div style="display:flex;align-items:center;gap:0.45rem;width:100%;overflow-x:auto;padding-bottom:0.12rem;" class="hide-scrollbar">${chipsHtml}</div>${thresholdKeyHtml}`;
   bindBankLogoFallbacks(legend);
   updateHorizontalScrollHint(legend);
 
-  legend.querySelectorAll('[data-cc-legend]').forEach(btn => {
-    const id = btn.dataset.ccLegend;
+  legend.querySelectorAll('[data-cc-pick]').forEach(btn => {
+    const id = btn.dataset.ccPick;
     btn.addEventListener('click', () => {
-      state.pinnedCardChartId = state.pinnedCardChartId === id ? null : id;
-      updateCardChartHighlightUI();
+      // Clicking the currently selected card chip returns cleanly to the unselected overview
+      state.cardChartScopeId = (id === 'all' || state.cardChartScopeId === id) ? 'all' : id;
+      state.cardPinnedIdx = null;
+      state.cardLastScrubIdx = -1;
+      state.hoveredCardChartId = null;
+      state.pinnedCardChartId = null;
+      renderCreditCardsChart(state.computed);
     });
-    btn.addEventListener('mouseenter', () => {
-      state.hoveredCardChartId = id;
-      updateCardChartHighlightUI();
-    });
-    btn.addEventListener('mouseleave', () => {
-      if (state.hoveredCardChartId === id) state.hoveredCardChartId = null;
-      updateCardChartHighlightUI();
-    });
+    if (id !== 'all') {
+      btn.addEventListener('mouseenter', () => {
+        if (state.cardChartScopeId !== 'all') return;
+        state.hoveredCardChartId = id;
+        updateCardChartHighlightUI();
+      });
+      btn.addEventListener('mouseleave', () => {
+        if (state.hoveredCardChartId === id) state.hoveredCardChartId = null;
+        updateCardChartHighlightUI();
+      });
+    }
   });
 }
 
@@ -2533,16 +2636,6 @@ function updateCardChartHighlightUI() {
     dot.style.opacity = !focusId ? '0.88' : (isFocus ? '1' : '0.2');
   });
 
-  document.getElementById('cardChartLegend')?.querySelectorAll('[data-cc-legend]').forEach(btn => {
-    const id = btn.dataset.ccLegend;
-    const isFocus = focusId === id;
-    btn.classList.toggle('is-active', isFocus);
-    btn.classList.toggle('is-dimmed', Boolean(focusId && !isFocus));
-    btn.setAttribute('aria-pressed', String(state.pinnedCardChartId === id));
-    const s = m.cardLinesData.find(x => x.id === id);
-    btn.style.borderColor = isFocus && s ? s.color : '';
-  });
-
   if (!focusId || !wrap || !banner) {
     setVisible(wrap, false);
     return;
@@ -2567,13 +2660,9 @@ function updateCardChartHighlightUI() {
     <strong>${escapeHtml(series.name)}${mask ? ` <span class="text-muted">${escapeHtml(mask)}</span>` : ''}</strong>
     <span class="text-muted">&bull; ${escapeHtml(bucket.label)}:</span>
     <strong class="${due > 0 ? 'text-expense' : ''}">${fmtINR(due)} due${lim > 0 ? ` (${fmtINR(avail, true)} avail)` : ''}</strong>
-    ${state.pinnedCardChartId ? `<button type="button" id="clearCardInspectBtn" class="chart-inspect-pill__clear" aria-label="Clear selected card">&times;</button>` : ''}
+    <span class="text-muted">&bull; Click to view limit lines</span>
   `;
   bindBankLogoFallbacks(banner);
-  document.getElementById('clearCardInspectBtn')?.addEventListener('click', () => {
-    state.pinnedCardChartId = null;
-    updateCardChartHighlightUI();
-  });
   setVisible(wrap, true);
 }
 
@@ -2653,7 +2742,11 @@ function applyCardChartSlideFrame(tx, forceReadout = false) {
       const fillEl = document.getElementById('cardChartUtilFill');
       fillEl.style.width = `${Math.min(100, rawPct)}%`;
       fillEl.className = `card-util-bar__fill ${getUtilFillClass(rawPct)}`;
-      document.getElementById('cardChartUtilMeta').textContent = `${rawPct}% utilization`;
+      const zoneLabel = overBy > 0 ? 'Over limit'
+        : rawPct > 70 ? 'High (>70%)'
+        : rawPct > 30 ? 'Caution (31–70%)'
+        : 'CIBIL healthy (≤30%)';
+      document.getElementById('cardChartUtilMeta').textContent = `${rawPct}% utilization • ${zoneLabel}`;
       const availEl = document.getElementById('cardChartUtilAvail');
       availEl.textContent = overBy > 0 ? `Over by ${fmtINR(overBy)}` : `${fmtINR(avail)} avail`;
       availEl.className = overBy > 0 ? 'text-expense' : '';
@@ -2965,6 +3058,7 @@ function closeModal(id) {
 
   if (id === 'accountsModal') {
     state.unlockedEditAccId = null;
+    state.unlockedCardLimitAccId = null;
     state.editingCardUsedOriginal = null;
     ['accNumber', 'accIfsc', 'accBranch'].forEach(f => {
       const inp = document.getElementById(f);
@@ -3312,7 +3406,13 @@ function renderAccountLogoAndColorPickers() {
 
 function updateCreditCardFormulaPreview() {
   const editId = document.getElementById('accEditId').value;
-  const limit = Math.max(0, Number(document.getElementById('accCreditLimit').value) || 0);
+  const existing = editId ? state.accounts.find(a => a.id === editId) : null;
+  const limitLocked = Boolean(
+    existing && isCreditCard(existing) && state.unlockedCardLimitAccId !== existing.id
+  );
+  const limit = limitLocked
+    ? Math.max(0, Number(existing.creditLimit) || 0)
+    : Math.max(0, Number(document.getElementById('accCreditLimit').value) || 0);
   const used = Math.max(0, Number(document.getElementById('accCardUsed').value) || 0);
   const overBy = limit > 0 ? Math.max(0, used - limit) : 0;
   const avail = Math.max(0, limit - used);
@@ -3327,6 +3427,56 @@ function updateCreditCardFormulaPreview() {
   }
 }
 
+// Locks Max Limit behind password re-auth when editing an existing Credit Card
+function syncCardLimitEditLockUI(existing = null) {
+  const isCardForm = document.getElementById('accType').value === 'Credit Card';
+  const wrap = document.getElementById('accCreditLimitWrap');
+  const lockBox = document.getElementById('accLimitLockedBox');
+  const lockVal = document.getElementById('accLimitLockedVal');
+  const addHint = document.getElementById('accLimitAddHint');
+  const unlockHint = document.getElementById('accLimitUnlockHint');
+  const limInp = document.getElementById('accCreditLimit');
+
+  if (!isCardForm) {
+    setVisible(lockBox, false);
+    setVisible(wrap, true);
+    setVisible(unlockHint, false);
+    limInp.removeAttribute('required');
+    return;
+  }
+
+  const mustLock = Boolean(existing && (isCreditCard(existing) || 'creditLimit' in existing));
+  if (!mustLock) {
+    // New card (or switching a bank account to card for the first time): editable freely
+    setVisible(lockBox, false);
+    setVisible(wrap, true);
+    setVisible(addHint, true);
+    setVisible(unlockHint, false);
+    limInp.setAttribute('required', '');
+    return;
+  }
+
+  if (state.unlockedCardLimitAccId === existing.id) {
+    // Password confirmed: allow editing Max Limit for this session
+    setVisible(lockBox, false);
+    setVisible(wrap, true);
+    setVisible(addHint, false);
+    limInp.setAttribute('required', '');
+    unlockHint.textContent = 'Max Limit unlocked for this edit session — locks automatically when closed.';
+    setVisible(unlockHint, true);
+    return;
+  }
+
+  // Default locked state during Edit: keep hidden input non-required so form submits cleanly
+  const curLimit = Math.max(0, Number(existing.creditLimit) || 0);
+  lockVal.textContent = curLimit > 0 ? fmtINR(curLimit) : 'Not set';
+  limInp.removeAttribute('required');
+  limInp.value = '';
+  setVisible(wrap, false);
+  setVisible(lockBox, true);
+  setVisible(unlockHint, false);
+}
+
 // Hides Bank Details Vault completely when Account Type is Credit Card
 function syncAccountTypePanels() {
   const isCard = document.getElementById('accType').value === 'Credit Card';
@@ -3335,7 +3485,8 @@ function syncAccountTypePanels() {
   const bankVaultPanel = document.getElementById('accBankVaultPanel');
   const logoHint = document.getElementById('accLogoHint');
   const balInp = document.getElementById('accBalanceInput');
-  const limInp = document.getElementById('accCreditLimit');
+  const editId = document.getElementById('accEditId').value;
+  const existing = editId ? state.accounts.find(a => a.id === editId) : null;
 
   setVisible(stdPanel, !isCard);
   setVisible(ccPanel, isCard);
@@ -3347,16 +3498,16 @@ function syncAccountTypePanels() {
 
   if (isCard) {
     balInp.removeAttribute('required');
-    limInp.setAttribute('required', '');
     ['accNumber', 'accIfsc', 'accBranch'].forEach(f => { document.getElementById(f).value = ''; });
     if (!state.accLogoTouched && state.accSelectedLogo === 'none') {
       state.accSelectedLogo = 'card';
       renderAccountLogoAndColorPickers();
     }
+    syncCardLimitEditLockUI(existing);
     updateCreditCardFormulaPreview();
   } else {
     balInp.setAttribute('required', '');
-    limInp.removeAttribute('required');
+    syncCardLimitEditLockUI(null);
     setVisible(document.getElementById('ccOverpaidHint'), false);
     updateAccountBalanceFormulaPreview();
   }
@@ -3418,6 +3569,7 @@ function populateAccountEditForm(acc, unlocked = false, unlockedSecrets = null) 
   }
 
   state.unlockedEditAccId = unlocked ? acc.id : null;
+  state.unlockedCardLimitAccId = null;
   syncBankDetailsEditLockUI(acc, unlockedSecrets);
   syncAccountTypePanels();
 }
@@ -3430,6 +3582,7 @@ function resetAccountForm() {
   setVisible(document.getElementById('resetAccFormBtn'), false);
   setVisible(document.getElementById('ccOverpaidHint'), false);
   state.editingCardUsedOriginal = null;
+  state.unlockedCardLimitAccId = null;
   state.accSelectedColor = ACCOUNT_COLORS[state.accounts.length % ACCOUNT_COLORS.length] || '#3B82F6';
   state.accSelectedLogo = 'none';
   state.accColorTouched = false;
@@ -3867,6 +4020,12 @@ function wireEvents() {
     state.hoveredCardChartId = null;
     renderAll();
   });
+  document.querySelectorAll('.cc-scale-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      state.cardChartScaleMode = b.dataset.ccScale === 'fit' ? 'fit' : 'limit';
+      if (state.computed) renderCreditCardsChart(state.computed);
+    });
+  });
   document.getElementById('cardChartPayBillBtn').addEventListener('click', e => {
     const cid = e.currentTarget.dataset.payCardId;
     if (cid) openPayCardBillModal(cid);
@@ -3913,9 +4072,13 @@ function wireEvents() {
       if (m.showMultiCards) {
         const hit = e.target?.closest?.('[data-cc-line-hit]');
         if (hit) {
-          const id = hit.dataset.ccLineHit;
-          state.pinnedCardChartId = state.pinnedCardChartId === id ? null : id;
-          updateCardChartHighlightUI();
+          // Clicking a card curve isolates it immediately to inspect CIBIL limit thresholds
+          state.cardChartScopeId = hit.dataset.ccLineHit;
+          state.cardPinnedIdx = null;
+          state.cardLastScrubIdx = -1;
+          state.hoveredCardChartId = null;
+          state.pinnedCardChartId = null;
+          renderCreditCardsChart(state.computed);
           return true;
         }
       }
@@ -4089,11 +4252,18 @@ function wireEvents() {
     });
   });
 
-  // Transaction Form (auto-switches method for Credit Card & Bill Payment hint)
-  document.querySelectorAll('.tx-type-tab').forEach(b => b.addEventListener('click', () => setTxModalType(b.dataset.txType)));
-  document.getElementById('txAccount').addEventListener('change', () => {
-    syncTxMethodForSelectedAccount(false);
-    updateTransferHintBox();
+  // Unlock Max Limit inside Edit Credit Card Form (password re-auth required)
+  document.getElementById('unlockCardLimitBtn').addEventListener('click', () => {
+    const a = state.accounts.find(x => x.id === document.getElementById('accEditId').value);
+    if (!a || !isCreditCard(a)) return;
+    requestPasswordConfirmation(`Enter password to change the Max Limit for ${a.name}.`, () => {
+      state.unlockedCardLimitAccId = a.id;
+      syncCardLimitEditLockUI(a);
+      const limInp = document.getElementById('accCreditLimit');
+      limInp.value = Math.max(0, Number(a.creditLimit) || 0) || '';
+      limInp.focus();
+      updateCreditCardFormulaPreview();
+    });
   });
   document.getElementById('txToAccount').addEventListener('change', updateTransferHintBox);
 
@@ -4187,9 +4357,13 @@ function wireEvents() {
     let cardLast4 = '';
 
     if (isCard) {
+      const existingLimit = Math.max(0, Number(existing?.creditLimit) || 0);
+      const limitLocked = Boolean(
+        existing && (isCreditCard(existing) || 'creditLimit' in existing) && state.unlockedCardLimitAccId !== existing.id
+      );
       const rawLim = document.getElementById('accCreditLimit').value.trim();
       const rawUsed = document.getElementById('accCardUsed').value.trim();
-      creditLimit = Number(rawLim || 0);
+      creditLimit = limitLocked ? existingLimit : Number(rawLim || 0);
       const used = Number(rawUsed || 0);
       cardLast4 = document.getElementById('accCardLast4').value.trim();
       if (!name || isNaN(creditLimit) || creditLimit < 0 || isNaN(used) || used < 0) {
@@ -4226,6 +4400,10 @@ function wireEvents() {
       Boolean(acVal || ifscVal || branchVal) || (state.unlockedEditAccId === editId && Boolean(existing?.hasSecrets))
     );
     const needsLegacyMigration = !isCard && Boolean(existing && hasLegacyInlineSecrets(existing) && !canTouchSecrets);
+    const changingExistingLimit = Boolean(
+      isCard && existing && (isCreditCard(existing) || 'creditLimit' in existing)
+      && Math.abs(creditLimit - Math.max(0, Number(existing.creditLimit) || 0)) > 0.001
+    );
 
     const accPayload = {
       id: editId || `acc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -4249,6 +4427,10 @@ function wireEvents() {
         renderAccountsManagerList();
         showToast(editId ? 'Account updated.' : `Added "${name}".`);
       } catch (err) {
+        if (err?.code === 'permission-denied' && changingExistingLimit) {
+          requestPasswordConfirmation('Confirm your password to update this card\'s Max Limit.', () => performSave(overrideSecrets, overrideTouch));
+          return;
+        }
         if (err?.code === 'permission-denied' && !isCard && (overrideTouch || writingNewOrChangedSecret)) {
           requestPasswordConfirmation('Confirm your password to save bank details to the secure vault.', () => performSave(overrideSecrets, overrideTouch));
           return;
@@ -4267,8 +4449,8 @@ function wireEvents() {
           ifscCode: String(existing.ifscCode || '').trim().toUpperCase(),
           branch: String(existing.branch || '').trim(),
         };
-        return performSave(legacySecrets, true);
-      });
+    if (changingExistingLimit && !isClientReauthFresh()) {
+      requestPasswordConfirmation('Confirm your password to update this card\'s Max Limit.', () => performSave());
       return;
     }
 
