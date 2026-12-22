@@ -9,7 +9,8 @@
      only — Credit Cards live in their own dedicated chart right after
      Income vs Outflow, paired beside the 6-Month Cashflow 2x2 KPI panel
    - Card spend curves are SOLID lines (dashes reserved strictly for 30%/70%
-     CIBIL threshold lines)
+     CIBIL threshold lines) + per-card [data-card-dot] scrub tracking
+   - Overdraft transfers allowed with 1211 alert + #1 rank after All Accounts
    - Zero-shift reserved-height hover inspection pills
    - Local bank logos (./assets/banks/*.svg) with CSP-safe inline fallbacks
    - Rolling hero dial, shared 60fps spotlight swipe scrubbers, sticky
@@ -106,7 +107,6 @@ function setVisible(el, visible) {
   else el.setAttribute('hidden', '');
 }
 
-// Zero-shift reserved-height toggle for hover inspection pills
 function setInspectVisible(wrapEl, show) {
   if (!wrapEl) return;
   wrapEl.classList.toggle('is-visible', Boolean(show));
@@ -219,7 +219,6 @@ function buildBankBadgeHtml(acc, sizeClass = '') {
   return `<span class="${cls}" style="${style}"><span class="bank-badge__fallback">${escapeHtml(logo.short)}</span></span>`;
 }
 
-// CSP-safe JS error listener for local ./assets/banks/*.svg fallbacks
 function bindBankLogoFallbacks(root = document) {
   root.querySelectorAll('.bank-badge__img').forEach(img => {
     if (img.dataset.fbBound) return;
@@ -267,10 +266,9 @@ function showToast(message, variant = 'success') {
     el.style.opacity = '0';
     el.style.transform = 'translateY(6px)';
     setTimeout(() => el.remove(), 220);
-  }, 3200);
+  }, 4200);
 }
 
-// Mechanical rolling odometer dial for the hero bank balance readout
 let lastDialText = '';
 function setHeroDialValue(formattedText, animate = true) {
   const container = document.getElementById('scrubValue');
@@ -381,9 +379,9 @@ const state = {
   transactions: [],
   budgets: {},
 
-  selectedAccountId: 'all',     // Bank & cash scope for Row 1 hero chart
-  selectedCardId: 'all',        // Unselected 'all' overview default for Credit Cards chart
-  cardChartScale: 'limit',      // 'limit' | 'fit'
+  selectedAccountId: 'all',
+  selectedCardId: 'all',
+  cardChartScale: 'limit',
   granularity: 'month',
   selectedCategoryFilter: null,
   ledgerTypeFilter: 'all',
@@ -393,6 +391,7 @@ const state = {
   pinnedAccountLineId: null,
   hoveredCardLineId: null,
   pinnedCardLineId: null,
+  overdraftAlertAccountIds: {},
 
   txModalType: 'expense',
   txModalCategory: 'dining',
@@ -427,7 +426,7 @@ const state = {
 };
 
 /* ============================================================================
-   4. FIREBASE INITIALIZATION & AUTH
+   4. FIREBASE INITIALIZATION & AUTH (LOCKED — UNTOUCHED)
    ============================================================================ */
 function isClientReauthFresh() {
   return state.lastReauthMs > 0 && (Date.now() - state.lastReauthMs) < REAUTH_FRESH_WINDOW_MS;
@@ -563,6 +562,7 @@ function handleLoggedOutState() {
   state.pinnedAccountLineId = null;
   state.hoveredCardLineId = null;
   state.pinnedCardLineId = null;
+  state.overdraftAlertAccountIds = {};
   state.stagedSmsEntries = [];
   state.unlockedEditAccId = null;
   state.unlockedCardLimitAccId = null;
@@ -1077,7 +1077,7 @@ function getFilteredLedgerTxs(data) {
 }
 
 /* ============================================================================
-   7. RENDERERS
+   7. RENDERERS (T-004 Overdraft Ranking + 1211 Alert Focus)
    ============================================================================ */
 function renderAll() {
   if (!state.user) return;
@@ -1103,9 +1103,25 @@ function renderAccountsStrip() {
   if (!c) return;
   setVisible(document.getElementById('emptyOnboardingBanner'), state.accountsLoaded && state.accounts.length === 0);
 
-  const banks = getBankAccounts();
+  const rawBanks = getBankAccounts();
+  const bankStats = new Map(rawBanks.map(a => [a.id, computeAccountLiveStats(a.id)]));
+
+  // Clear stale 1211 alert focus once an overdrafted bank account returns >= 0
+  Object.keys(state.overdraftAlertAccountIds).forEach(accId => {
+    const st = bankStats.get(accId);
+    if (!st || st.current >= 0) delete state.overdraftAlertAccountIds[accId];
+  });
+
+  // Rank overdrafted bank/cash accounts #1 right after All Accounts
+  const banks = [...rawBanks].sort((a, b) => {
+    const aNeg = (bankStats.get(a.id)?.current ?? 0) < 0 ? 0 : 1;
+    const bNeg = (bankStats.get(b.id)?.current ?? 0) < 0 ? 0 : 1;
+    if (aNeg !== bNeg) return aNeg - bNeg;
+    return (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || a.id.localeCompare(b.id);
+  });
+
   const cards = getCreditCardAccounts();
-  const allBanksNet = banks.reduce((s, a) => s + computeAccountLiveStats(a.id).current, 0);
+  const allBanksNet = banks.reduce((s, a) => s + (bankStats.get(a.id)?.current ?? 0), 0);
   const hasCards = cards.length > 0;
 
   let html = `
@@ -1122,27 +1138,32 @@ function renderAccountsStrip() {
   `;
 
   banks.forEach(acc => {
-    const st = computeAccountLiveStats(acc.id);
+    const st = bankStats.get(acc.id) || computeAccountLiveStats(acc.id);
     const m = getAccountMask(acc);
     const clr = getAccountColor(acc);
     const active = state.selectedAccountId === acc.id;
-    const style = active ? `border-color:${clr};box-shadow:0 0 0 1px ${clr}77;` : '';
+    const isOverdraft = st.current < 0;
+    const alertCode = isOverdraft && state.overdraftAlertAccountIds[acc.id] ? '1211' : '';
+    const style = !isOverdraft && active ? `border-color:${clr};box-shadow:0 0 0 1px ${clr}77;` : '';
     html += `
-      <button type="button" data-acc-chip="${escapeHtml(acc.id)}" style="${style}" class="acc-chip ${active ? 'is-active' : ''}">
+      <button type="button" data-acc-chip="${escapeHtml(acc.id)}" style="${style}" class="acc-chip ${active ? 'is-active' : ''} ${isOverdraft ? 'acc-chip--overdraft' : ''}">
         <div>
           <div class="acc-chip__head">
             <div class="acc-chip__title-wrap">
               ${buildBankBadgeHtml(acc)}
               <span class="acc-chip__name">${escapeHtml(acc.name)}</span>
             </div>
-            <span class="acc-chip__type">${escapeHtml(acc.type || 'Bank')}</span>
+            <span class="acc-chip__bal-main">
+              ${alertCode ? `<span class="acc-chip__alert-code">${alertCode}</span>` : ''}
+              <span class="acc-chip__type">${isOverdraft ? '#1 OVERDRAFT' : escapeHtml(acc.type || 'Bank')}</span>
+            </span>
           </div>
           <div class="acc-chip__bal-row">
-            <span class="acc-chip__bal">${fmtINR(st.current)}</span>
+            <span class="acc-chip__bal ${isOverdraft ? 'text-expense' : ''}">${fmtINR(st.current)}</span>
             ${m ? `<span class="acc-chip__mask">${escapeHtml(m)}</span>` : ''}
           </div>
         </div>
-        ${hasCards ? `<div class="acc-chip__foot">${escapeHtml(acc.type || 'Bank')} balance</div>` : ''}
+        ${hasCards ? `<div class="acc-chip__foot">${isOverdraft ? 'Negative balance alert' : `${escapeHtml(acc.type || 'Bank')} balance`}</div>` : ''}
       </button>
     `;
   });
@@ -1304,7 +1325,7 @@ function renderKPIs(d) {
 }
 
 /* ============================================================================
-   8. SPLINE MATH & ROW 1 CHARTS (Multi-Line Balance Trend + Spotlight In/Out)
+   8. SPLINE MATH & ROW 1 CHARTS
    ============================================================================ */
 function computeMonotoneSpline(pts) {
   const n = pts.length;
@@ -1652,7 +1673,6 @@ function animateChartToIndex(targetIdx, duration = 260) {
   state.snapAnimId = requestAnimationFrame(step);
 }
 
-/* ---------- SPOTLIGHT SWIPEABLE INCOME VS OUTFLOW BAR CHART ---------- */
 function topRoundedBarPath(x, y, w, h, r = 4) {
   const rr = Math.min(r, w / 2, h);
   if (h <= 0.5) return '';
@@ -1816,7 +1836,7 @@ function animateInOutToIndex(targetIdx, duration = 240) {
 }
 
 /* ============================================================================
-   9. DEDICATED CREDIT CARDS CHART (SOLID Card Spend Curves + CIBIL Thresholds)
+   9. DEDICATED CREDIT CARDS CHART (T-003 Per-Card Scrub Dots)
    ============================================================================ */
 function renderCardChartLegend(data) {
   const leg = document.getElementById('cardChartLegend');
@@ -1874,6 +1894,11 @@ function updateCardChartHighlightUI() {
     const isHit = el.dataset.cardLine === focusId;
     el.style.opacity = !focusId ? '0.78' : isHit ? '1' : '0.18';
     if (el.tagName === 'path') el.style.strokeWidth = isHit ? '3.1' : '2.0';
+  });
+
+  document.getElementById('cardChartSvg')?.querySelectorAll('[data-card-dot]').forEach(dot => {
+    const isHit = dot.dataset.cardDot === focusId;
+    dot.style.opacity = !focusId ? '1' : isHit ? '1' : '0.22';
   });
 
   if (focusId && series && state.computed?.buckets[idx]) {
@@ -2003,12 +2028,15 @@ function renderCreditCardsChart(data) {
     return { ...s, pts: sPts, spline: computeMonotoneSpline(sPts) };
   }) : [];
 
-  // Individual card spend curves rendered strictly as SOLID lines (no stroke-dasharray)
   const overlayPaths = overlaySplines.map(s =>
     `<g>
       <path data-card-line="${escapeHtml(s.acc.id)}" d="${s.spline.path}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linecap="round" opacity="0.78"/>
       <path data-card-hit="${escapeHtml(s.acc.id)}" d="${s.spline.path}" fill="none" stroke="transparent" stroke-width="14" style="cursor:pointer"/>
     </g>`
+  ).join('');
+
+  const overlayDotsHtml = overlaySplines.map(s =>
+    `<circle data-card-dot="${escapeHtml(s.acc.id)}" cx="${centerX}" cy="${s.pts[activeIdx].y.toFixed(2)}" r="4.2" fill="${s.color}" stroke="#111620" stroke-width="2" />`
   ).join('');
 
   const xLabels = pts.map((p, i) =>
@@ -2044,6 +2072,7 @@ function renderCreditCardsChart(data) {
       ${xLabels}
       ${futureLabels}
     </g>
+    ${overlayDotsHtml}
     <circle id="ccScrubGlow" cx="${centerX}" cy="${pts[activeIdx].y}" r="12" fill="${curveColor}38"/>
     <circle id="ccScrubDot" cx="${centerX}" cy="${pts[activeIdx].y}" r="6.5" fill="${curveColor}" stroke="#111620" stroke-width="2.8"/>
     <g id="ccAxisPillGroup" transform="translate(${centerX}, ${axisY})">
@@ -2068,7 +2097,7 @@ function renderCreditCardsChart(data) {
   });
 
   container._cardMeta = {
-    pts, tangents: spline.tangents,
+    pts, tangents: spline.tangents, overlaySplines,
     W, H, centerX, spacing, axisY,
     currentTx: translateX,
     minTx: centerX - pts[pts.length - 1].x,
@@ -2098,6 +2127,12 @@ function applyCardSlideFrame(tx, forceReadout = false) {
   const sy = evalSplineY(m.pts, m.tangents, clampedFloat);
   document.getElementById('ccScrubDot')?.setAttribute('cy', sy.toFixed(2));
   document.getElementById('ccScrubGlow')?.setAttribute('cy', sy.toFixed(2));
+
+  m.overlaySplines?.forEach(s => {
+    const dotY = evalSplineY(s.pts, s.spline.tangents, clampedFloat);
+    const dot = document.querySelector(`[data-card-dot="${s.acc.id}"]`);
+    if (dot) dot.setAttribute('cy', dotY.toFixed(2));
+  });
 
   const pillW = Math.max(52, p.bucket.shortLabel.length * 8 + 22);
   const fadeInner = pillW / 2 + 4;
@@ -2153,7 +2188,7 @@ function animateCardToIndex(targetIdx, duration = 240) {
 }
 
 /* ============================================================================
-   10. CATEGORY DONUT (Balanced Top 7 + Other Slice) & GROUPED LEDGER
+   10. CATEGORY DONUT & GROUPED LEDGER
    ============================================================================ */
 function renderCategoryDonut(data) {
   const svg = document.getElementById('categoryDonutSvg');
@@ -2454,7 +2489,6 @@ function syncAccountTypePanels() {
   }
 }
 
-// Single clean copy matched to index.html (#accLimitLockedBox, #accCreditLimitWrap, #accLimitLockedVal)
 function updateCardLimitLockUI() {
   const editId = document.getElementById('accEditId')?.value || '';
   const existing = editId ? state.accounts.find(a => a.id === editId) : null;
@@ -2480,7 +2514,7 @@ function updateTransferHintText() {
   const hint = document.getElementById('transferHintBox');
   const toAcc = state.accounts.find(a => a.id === document.getElementById('txToAccount').value);
   if (toAcc && isCreditCard(toAcc)) {
-    hint.textContent = 'Counts as a Credit Card Bill Payment — lowers your card due without double-counting spend.';
+    hint.textContent = 'Counts as a Credit Card Bill Payment — overdrafts are allowed with a 1211 alert and #1 focus badge.';
   } else {
     hint.textContent = 'Self-Transfers move money between your own accounts without inflating Income or Spends.';
   }
@@ -2679,7 +2713,7 @@ function renderAccountsManagerList() {
         })()
       : (() => {
           const st = computeAccountLiveStats(acc.id);
-          return `Live: <strong>${fmtINR(st.current)}</strong> • Opening: ${fmtINR(st.opening)}`;
+          return `Live: <strong class="${st.current < 0 ? 'text-expense' : ''}">${fmtINR(st.current)}</strong> • Opening: ${fmtINR(st.opening)}`;
         })();
 
     const actionBtn = isCard
@@ -2996,7 +3030,6 @@ function wireEvents() {
     });
   });
 
-  // Bind all 3 horizontal swipe scrubbers
   bindHorizontalScrubber('balanceChartContainer', () => document.getElementById('balanceChartContainer')?._chartMeta, (tx, f) => applyChartSlideFrame(tx, f, true), animateChartToIndex, () => state.pinnedScrubIdx, () => { state.snapAnimId = null; }, () => { if (state.snapAnimId) { cancelAnimationFrame(state.snapAnimId); state.snapAnimId = null; } });
   bindHorizontalScrubber('inOutChartContainer', () => document.getElementById('inOutChartContainer')?._ioMeta, applyInOutSlideFrame, animateInOutToIndex, () => state.pinnedInOutIdx, () => { state.inOutSnapAnimId = null; }, () => { if (state.inOutSnapAnimId) { cancelAnimationFrame(state.inOutSnapAnimId); state.inOutSnapAnimId = null; } });
   bindHorizontalScrubber('cardChartContainer', () => document.getElementById('cardChartContainer')?._cardMeta, applyCardSlideFrame, animateCardToIndex, () => state.pinnedCardScrubIdx, () => { state.cardSnapAnimId = null; }, () => { if (state.cardSnapAnimId) { cancelAnimationFrame(state.cardSnapAnimId); state.cardSnapAnimId = null; } });
@@ -3064,7 +3097,7 @@ function wireEvents() {
   document.querySelectorAll('.ledger-type-btn').forEach(b => b.addEventListener('click', () => { state.ledgerTypeFilter = b.dataset.ledgerType; renderAll(); }));
   document.getElementById('ledgerSearchInput')?.addEventListener('input', e => { state.ledgerSearch = e.target.value; if (state.computed) renderLedger(state.computed); });
 
-  // Modals: Close, Backdrop, Escape & Tab Trap
+  // Modals
   document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
   ['confirmPasswordModal', 'bankDetailsModal', 'txModal', 'accountsModal', 'budgetsModal', 'confirmDeleteTxModal'].forEach(id => {
     document.getElementById(id)?.addEventListener('click', e => { if (e.target.id === id) closeModal(id); });
@@ -3082,7 +3115,6 @@ function wireEvents() {
     }
   });
 
-  // Password Confirmation Modal (updates auth_time for Firestore rules)
   document.getElementById('confirmPasswordForm')?.addEventListener('submit', async e => {
     e.preventDefault();
     const pwd = document.getElementById('confirmPasswordInput').value;
@@ -3139,7 +3171,6 @@ function wireEvents() {
     });
   });
 
-  // Transaction Modal Type Tabs & Account Method Auto-Switch
   document.querySelectorAll('.tx-type-tab').forEach(b => b.addEventListener('click', () => setTxModalType(b.dataset.txType)));
   document.getElementById('txAccount')?.addEventListener('change', e => {
     if (state.txModalType !== 'transfer') autoSelectPaymentMethodForAccount(e.target.value);
@@ -3148,7 +3179,6 @@ function wireEvents() {
     if (state.txModalType === 'transfer') updateTransferHintText();
   });
 
-  // IFSC 4-Letter Auto-Suggest
   document.getElementById('accIfsc')?.addEventListener('input', e => {
     const prefix = e.target.value.trim().toUpperCase().slice(0, 4);
     const match = IFSC_PREFIX_MAP[prefix];
@@ -3165,7 +3195,7 @@ function wireEvents() {
     renderLogoAndColorPickers();
   });
 
-  // Transaction Form Submit
+  // Transaction Form Submit (T-004: allow overdraft bill-pay transfers with 1211 alert)
   document.getElementById('txForm')?.addEventListener('submit', async e => {
     e.preventDefault();
     const amount = Number(document.getElementById('txAmount').value);
@@ -3176,7 +3206,20 @@ function wireEvents() {
     if (!amount || amount <= 0 || !date || !title) return showToast('Fill amount, date, and description.', 'error');
     if (date > todayLocalYMD()) return showToast('Date cannot be in the future.', 'error');
     if (state.txModalType === 'transfer' && (state.accounts.length < 2 || accountId === toAccountId)) return showToast('Choose two different accounts.', 'error');
+
     const editId = document.getElementById('txEditId').value;
+    const srcAcc = state.accounts.find(a => a.id === accountId);
+    const dstAcc = state.accounts.find(a => a.id === toAccountId);
+    let projectedSrcBalance = null;
+
+    if (state.txModalType === 'transfer' && srcAcc && !isCreditCard(srcAcc)) {
+      const currentSrcBal = computeAccountLiveStats(accountId).current;
+      const oldTx = editId ? state.transactions.find(t => t.id === editId) : null;
+      const oldDelta = oldTx ? getTxDeltaForAccount(oldTx, accountId) : 0;
+      const newDelta = -Math.abs(amount) + (accountId === toAccountId ? Math.abs(amount) : 0);
+      projectedSrcBalance = currentSrcBal - oldDelta + newDelta;
+    }
+
     const btn = document.getElementById('txSubmitBtn');
     btn.disabled = true; btn.textContent = 'Saving…';
     try {
@@ -3189,7 +3232,18 @@ function wireEvents() {
         notes: document.getElementById('txNotes').value.trim(),
       });
       closeModal('txModal');
-      showToast(editId ? 'Entry updated.' : 'Entry logged.');
+
+      if (projectedSrcBalance !== null && projectedSrcBalance < 0) {
+        state.overdraftAlertAccountIds[accountId] = true;
+        const isCardBill = Boolean(dstAcc && isCreditCard(dstAcc));
+        showToast(
+          `Alert 1211: ${srcAcc.name} overdrafted to ${fmtINR(projectedSrcBalance)} after ${isCardBill ? `${dstAcc.name} bill payment` : 'transfer'}. Ranked #1 with red glow.`,
+          'error'
+        );
+        renderAccountsStrip();
+      } else {
+        showToast(editId ? 'Entry updated.' : 'Entry logged.');
+      }
     } catch (err) {
       showToast(`Save failed: ${err?.message || 'Try again.'}`, 'error');
     } finally {
@@ -3357,7 +3411,6 @@ function wireEvents() {
   });
 }
 
-// Connect Firebase FIRST so UI wiring can never block authentication
 function bootApp() {
   initFirebaseApp();
   try {
