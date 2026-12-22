@@ -6,38 +6,74 @@
   <meta name="description" content="LedgerCloud — Private multi-account personal finance ledger with reconciled balances, category donut insights, and monthly budgets." />
   <meta name="theme-color" content="#0B0E14" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; img-src 'self' data:; base-uri 'self'; form-action 'self';" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF9933'/%3E%3Cpath d='M6 22l7-7 5 5 8-10' fill='none' stroke='%23070A0F' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <title>LedgerCloud — Personal Finance Ledger</title>
 
-  <!-- 1. CRITICAL INLINE LOGIN CSS (~1.5 KB) — Instant First Paint on Slow Connections -->
+  <!-- Progressive font enhancement (system-ui fallback paints immediately) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Core Inline CSS: Login Gate & Essential Base (instant first paint) -->
   <style>
     :root {
       color-scheme: dark;
-      --lc-bg: #0B0E14;
-      --lc-surface: #111620;
-      --lc-elev: #171E2C;
-      --lc-text: #E2E8F0;
-      --lc-muted: #94A3B8;
-      --lc-saffron: #FF9933;
-      --lc-saffron-hov: #FFB366;
-      --lc-border: rgba(148, 163, 184, 0.2);
-      --lc-danger-bg: rgba(244, 63, 94, 0.12);
-      --lc-danger-bd: rgba(244, 63, 94, 0.32);
-      --lc-danger-tx: #FDA4AF;
+      --bg-canvas: #0B0E14;
+      --bg-surface: #111620;
+      --bg-elevated: #171E2C;
+      --bg-input: #0B0E14;
+      --border-hairline: rgba(148, 163, 184, 0.14);
+      --border-subtle: rgba(148, 163, 184, 0.22);
+      --text-primary: #E2E8F0;
+      --text-secondary: #CBD5E1;
+      --text-muted: #94A3B8;
+      --text-on-accent: #070A0F;
+      --saffron-400: #FFB366;
+      --saffron-500: #FF9933;
+      --rose-300: #FDA4AF;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-card: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
     }
-    *, *::before, *::after { box-sizing: border-box; }
-    [hidden], .is-hidden { display: none !important; }
-    body {
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden],
+    .is-hidden {
+      display: none !important;
+    }
+
+    html, body {
       margin: 0;
+      padding: 0;
       min-height: 100vh;
-      background: var(--lc-bg);
-      color: var(--lc-text);
-      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       line-height: 1.45;
       -webkit-font-smoothing: antialiased;
     }
+
+    /* Disable long-press text selection on UI while keeping inputs editable */
+    html, body, button, a, svg {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input, textarea, select {
+      -webkit-user-select: text;
+      -moz-user-select: text;
+      -ms-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
+
+    /* Auth Gate Layout & Controls */
     .auth-gate {
       min-height: 100vh;
       display: flex;
@@ -45,97 +81,215 @@
       justify-content: center;
       padding: 1.25rem;
     }
-    .auth-wrap { width: 100%; max-width: 26rem; display: flex; flex-direction: column; gap: 1.25rem; }
-    .auth-head { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
-    .auth-logo {
-      width: 48px; height: 48px; border-radius: 14px;
-      background: var(--lc-saffron); color: #070A0F;
-      display: flex; align-items: center; justify-content: center;
+    .auth-wrap {
+      width: 100%;
+      max-width: 26rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
     }
-    .auth-title { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; color: #FFF; }
-    .auth-sub { margin: 0; font-size: 0.78rem; color: var(--lc-muted); }
+    .auth-head {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .auth-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--saffron-500);
+      color: var(--text-on-accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 24px -10px rgba(255, 153, 51, 0.45);
+    }
+    .auth-title {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+    }
+    .auth-sub {
+      margin: 0;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
     .auth-card {
-      background: var(--lc-surface);
-      border: 1px solid rgba(148, 163, 184, 0.14);
-      border-radius: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
       padding: 1.25rem;
       display: flex;
       flex-direction: column;
       gap: 1rem;
-      box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
+      box-shadow: var(--shadow-card);
     }
-    .auth-form { display: flex; flex-direction: column; gap: 0.9rem; }
-    .auth-label { display: block; font-size: 0.75rem; font-weight: 500; color: #CBD5E1; margin-bottom: 0.35rem; }
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .auth-label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 0.35rem;
+    }
     .auth-id-group {
-      display: flex; align-items: stretch; border-radius: 12px; overflow: hidden;
-      background: var(--lc-bg); border: 1px solid var(--lc-border);
+      display: flex;
+      align-items: stretch;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
     }
-    .auth-id-group:focus-within { border-color: var(--lc-saffron); box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2); }
+    .auth-id-group:focus-within {
+      border-color: var(--saffron-500);
+      box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2);
+    }
     .auth-id-input {
-      flex: 1; min-width: 0; border: 0; background: transparent; color: #FFF;
-      font: inherit; font-size: 0.875rem; padding: 0.65rem 0.85rem; outline: none;
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: #FFFFFF;
+      font: inherit;
+      font-size: 0.875rem;
+      padding: 0.65rem 0.85rem;
+      outline: none;
     }
     .auth-id-suffix {
-      display: flex; align-items: center; padding: 0 0.75rem;
-      font-size: 0.75rem; font-weight: 600; color: var(--lc-saffron-hov);
-      background: var(--lc-elev); border-left: 1px solid rgba(148, 163, 184, 0.16);
-      user-select: none; flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      padding: 0 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--saffron-400);
+      background: var(--bg-elevated);
+      border-left: 1px solid var(--border-hairline);
+      user-select: none;
+      flex-shrink: 0;
     }
-    .auth-hint { margin: 0.35rem 0 0; font-size: 0.7rem; color: var(--lc-muted); }
-    .auth-pwd-wrap { position: relative; }
+    .auth-hint {
+      margin: 0.35rem 0 0;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+    .auth-pwd-wrap {
+      position: relative;
+    }
     .auth-pwd-input {
-      width: 100%; border-radius: 12px; background: var(--lc-bg);
-      border: 1px solid var(--lc-border); color: #FFF;
-      font: inherit; font-size: 0.875rem; padding: 0.65rem 2.75rem 0.65rem 0.85rem; outline: none;
+      width: 100%;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: #FFFFFF;
+      font: inherit;
+      font-size: 0.875rem;
+      padding: 0.65rem 2.75rem 0.65rem 0.85rem;
+      outline: none;
     }
-    .auth-pwd-input:focus { border-color: var(--lc-saffron); box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2); }
+    .auth-pwd-input:focus {
+      border-color: var(--saffron-500);
+      box-shadow: 0 0 0 3px rgba(255, 153, 51, 0.2);
+    }
     .auth-pwd-toggle {
-      position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%);
-      width: 32px; height: 32px; border: 0; border-radius: 8px;
-      background: transparent; color: var(--lc-muted); cursor: pointer;
-      display: flex; align-items: center; justify-content: center;
+      position: absolute;
+      right: 0.5rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
-    .auth-pwd-toggle:hover { color: #FFF; }
+    .auth-pwd-toggle:hover {
+      color: #FFFFFF;
+    }
     .auth-submit {
-      width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-      border: 0; border-radius: 12px; padding: 0.7rem 1rem;
-      background: var(--lc-saffron); color: #070A0F;
-      font: inherit; font-size: 0.875rem; font-weight: 700; cursor: pointer;
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      border: 0;
+      border-radius: var(--radius-md);
+      padding: 0.7rem 1rem;
+      background: var(--saffron-500);
+      color: var(--text-on-accent);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
     }
-    .auth-submit:hover:not(:disabled) { background: var(--lc-saffron-hov); }
-    .auth-submit:disabled { opacity: 0.55; cursor: not-allowed; }
+    .auth-submit:hover:not(:disabled) {
+      background: var(--saffron-400);
+    }
+    .auth-submit:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
     .auth-spinner {
-      width: 15px; height: 15px; border-radius: 50%;
-      border: 2px solid rgba(7, 10, 15, 0.28); border-top-color: #070A0F;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 2px solid rgba(7, 10, 15, 0.28);
+      border-top-color: #070A0F;
       animation: lcSpin 0.7s linear infinite;
     }
-    @keyframes lcSpin { to { transform: rotate(360deg); } }
+    @keyframes lcSpin {
+      to { transform: rotate(360deg); }
+    }
     .auth-error {
-      border-radius: 12px; padding: 0.65rem 0.85rem; font-size: 0.75rem; line-height: 1.45;
-      background: var(--lc-danger-bg); border: 1px solid var(--lc-danger-bd); color: var(--lc-danger-tx);
+      border-radius: var(--radius-md);
+      padding: 0.65rem 0.85rem;
+      font-size: 0.75rem;
+      line-height: 1.45;
+      background: rgba(244, 63, 94, 0.12);
+      border: 1px solid rgba(244, 63, 94, 0.32);
+      color: var(--rose-300);
     }
     .auth-foot {
-      padding-top: 0.75rem; border-top: 1px solid rgba(30, 41, 59, 0.88);
-      display: flex; align-items: center; justify-content: space-between;
-      font-size: 0.7rem; color: var(--lc-muted);
+      padding-top: 0.75rem;
+      border-top: 1px solid rgba(30, 41, 59, 0.88);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--text-muted);
     }
-    .auth-conn { display: inline-flex; align-items: center; gap: 0.4rem; }
-    .auth-conn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lc-saffron); }
+    .auth-conn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .auth-conn-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--saffron-500);
+    }
   </style>
 
-  <!-- 2. Full Dashboard Stylesheet (relative path for github.io/repo-name/) -->
-  <link rel="preload" href="./styles.css" as="style" />
+  <!-- Full Dashboard Stylesheet -->
   <link rel="stylesheet" href="./styles.css" />
-
-  <!-- 3. Inter Font (non-blocking display=swap) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 </head>
 <body>
 
   <!-- ==================== STRICT FIREBASE LOGIN GATE (SIGN-IN ONLY) ==================== -->
-  <main id="authGate" class="auth-gate">
+  <section id="authGate" class="auth-gate" aria-label="Sign in">
     <div class="auth-wrap">
       <div class="auth-head">
         <div class="auth-logo">
@@ -191,12 +345,12 @@
         </div>
       </div>
     </div>
-  </main>
+  </section>
 
   <!-- ==================== PROTECTED DASHBOARD SHELL (Hidden until Authenticated) ==================== -->
   <div id="appShell" class="is-hidden" hidden>
 
-    <!-- Sticky Header -->
+    <!-- Sticky Header (Spaced two-row layout on mobile, single row on tablet+) -->
     <header class="topbar">
       <div class="topbar__inner">
         <div class="topbar__brand">
@@ -219,7 +373,7 @@
           </div>
         </div>
 
-        <!-- Mobile-only top-right Sign Out (keeps Row 1 calm & balanced) -->
+        <!-- Mobile-only top-right Sign Out -->
         <button id="signOutBtnMobile" type="button" class="btn btn--surface btn--signout topbar__signout-mobile" title="Sign Out" aria-label="Sign Out">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -228,7 +382,7 @@
           </svg>
         </button>
 
-        <!-- Primary Actions (Row 2 full-width spaced bar on mobile, inline on tablet+) -->
+        <!-- Primary Actions -->
         <nav class="topbar__actions" aria-label="Primary actions">
           <button id="toggleSmsImportBtn" type="button" class="btn btn--surface topbar__sms-btn"
             aria-expanded="false" aria-controls="smsImportDrawer" title="Smart SMS &amp; Statement Import">
@@ -270,7 +424,7 @@
     <!-- Main Dashboard -->
     <main class="dashboard-main">
 
-      <!-- First-Time Onboarding Banner (0 accounts) -->
+      <!-- First-Time Onboarding Banner (shown when 0 accounts exist) -->
       <section id="emptyOnboardingBanner" class="lc-card onboarding-banner is-hidden" hidden>
         <div class="onboarding-banner__body">
           <span class="pill pill--saffron">Get Started</span>
@@ -326,7 +480,7 @@
             </div>
 
             <textarea id="smsImportInput" rows="3" class="lc-input sms-card__textarea"
-              placeholder="INR 1,250.00 debited from A/C XX4821 at Amazon on 18/12/2026 via UPI&#10;Credited Rs. 25,000 Salary NEFT"></textarea>
+              placeholder="INR 1,250.00 debited from A/C XX4821 at Amazon via UPI&#10;Credited Rs. 25,000 Salary NEFT"></textarea>
 
             <div class="sms-card__foot">
               <span class="form-hint">Detects amount, date (DD/MM/YYYY or YYYY-MM-DD), credit/debit, method, and category.</span>
@@ -349,7 +503,7 @@
 
       <!-- 3. Primary Charts Grid -->
       <section class="charts-grid">
-        <!-- Hero Balance Trend Card -->
+        <!-- Hero Balance Trend Card (Center-Locked Swipe Scrubber + Rolling Dial) -->
         <div class="lc-hero-chart-card chart-card charts-grid__trend">
           <div class="hero-chart-topbar">
             <span id="reconcileSubLabel" class="reconcile-label">Opening ₹0 + Net ₹0</span>
@@ -374,7 +528,7 @@
           </div>
 
           <div id="balanceChartContainer" tabindex="0" role="slider"
-            aria-label="Balance history scrubber — use left and right arrows or drag to inspect periods"
+            aria-label="Balance history scrubber — swipe left or right, tap a period, or use arrow keys"
             class="balance-chart-container">
             <svg id="balanceChartSvg" class="chart-svg" role="img" aria-label="Balance Trend Line Chart"></svg>
           </div>
