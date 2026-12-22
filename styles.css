@@ -1,6 +1,6 @@
 /* ============================================================================
 LedgerCloud — Complete Matte Obsidian + Saffron T2 Stylesheet
-Zero-build, GitHub Pages-ready CSS paired with index.html & app.js
+Paired with index.html & app.js (relative ./ paths, zero build step)
 ============================================================================ */
 
 /* ----------------------------------------------------------------------------
@@ -130,7 +130,7 @@ border-radius: var(--radius-full);
 }
 
 /* ----------------------------------------------------------------------------
-3. AUTH GATE
+3. AUTH GATE (Mirrors inline critical CSS for consistency)
 ---------------------------------------------------------------------------- */
 .auth-gate {
 min-height: 100vh;
@@ -494,12 +494,12 @@ gap: 1.25rem;
 .card-subtitle { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.15rem; }
 
 /* ----------------------------------------------------------------------------
-7. ACCOUNTS STRIP
+7. ACCOUNTS STRIP, CREDIT CARD UTILIZATION & BANK LOGO BADGES
 ---------------------------------------------------------------------------- */
 .accounts-strip { display: flex; align-items: stretch; gap: 0.65rem; overflow-x: auto; padding-bottom: 0.25rem; }
 .acc-chip {
 flex-shrink: 0;
-min-width: 156px;
+min-width: 162px;
 text-align: left;
 background-color: var(--bg-surface);
 border: 1px solid var(--border-hairline);
@@ -511,6 +511,7 @@ transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.1
 .acc-chip:hover { border-color: var(--border-strong); }
 .acc-chip.is-active { background-color: var(--bg-elevated); border-color: var(--saffron-500); box-shadow: 0 0 0 1px rgba(255, 153, 51, 0.45); }
 .acc-chip__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem; }
+.acc-chip__title-wrap { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
 .acc-chip__name { font-size: 0.76rem; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acc-chip__name--upper { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
 .acc-chip.is-active .acc-chip__name { color: var(--saffron-400); }
@@ -518,6 +519,43 @@ transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.1
 .acc-chip__bal-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .acc-chip__bal { font-size: 0.95rem; font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .acc-chip__mask { font-size: 0.65rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-muted); flex-shrink: 0; }
+
+.acc-chip__util { margin-top: 0.42rem; display: flex; flex-direction: column; gap: 0.22rem; }
+.acc-chip__util-track { height: 4px; width: 100%; border-radius: var(--radius-full); background-color: var(--bg-canvas); overflow: hidden; }
+.acc-chip__util-fill { height: 100%; border-radius: var(--radius-full); transition: width 0.22s ease; }
+.acc-chip__avail { display: flex; align-items: center; justify-content: space-between; font-size: 0.625rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* Bank Logo Badges (Local SVG + CSP-Safe Monogram/Icon Fallback) */
+.bank-badge {
+width: 24px;
+height: 24px;
+border-radius: 7px;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+overflow: hidden;
+flex-shrink: 0;
+background-color: var(--bg-canvas);
+border: 1px solid var(--border-subtle);
+padding: 2px;
+}
+.bank-badge--xs { width: 18px; height: 18px; border-radius: 5px; padding: 1px; }
+.bank-badge--lg { width: 32px; height: 32px; border-radius: 9px; padding: 3px; }
+.bank-badge__img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.bank-badge__fallback {
+width: 100%;
+height: 100%;
+display: flex;
+align-items: center;
+justify-content: center;
+font-size: 0.625rem;
+font-weight: 800;
+line-height: 1;
+letter-spacing: -0.02em;
+}
+.bank-badge--xs .bank-badge__fallback { font-size: 0.5rem; }
+.bank-badge--lg .bank-badge__fallback { font-size: 0.72rem; }
+
 .acc-chip--add {
 flex-shrink: 0;
 min-width: 132px;
@@ -579,7 +617,7 @@ flex-shrink: 0;
 .sms-staged-row__amt { font-size: 0.78rem; font-weight: 700; font-variant-numeric: tabular-nums; flex-shrink: 0; }
 
 /* ----------------------------------------------------------------------------
-9. CHARTS GRID (Hero Center-Locked Swipe Chart + Rolling Dial + In/Out)
+9. CHARTS GRID (Multi-Line Balance Trend + Rolling Dial + Swipe In/Out)
 ---------------------------------------------------------------------------- */
 .charts-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
 .chart-card { padding: 1rem 1.15rem; display: flex; flex-direction: column; }
@@ -613,41 +651,16 @@ justify-content: center;
 min-height: 1.15em;
 }
 
-/* Rolling Dial Digit Columns */
-.dial-visual {
-display: inline-flex;
-align-items: baseline;
-justify-content: center;
-}
-.dial-static {
-display: inline-block;
-line-height: 1.1;
-}
-.dial-col {
-display: inline-block;
-height: 1.1em;
-line-height: 1.1em;
-overflow: hidden;
-vertical-align: bottom;
-}
-.dial-strip {
-display: flex;
-flex-direction: column;
-will-change: transform;
-transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.dial-strip.is-instant {
-transition: none;
-}
-.dial-cell {
-height: 1.1em;
-line-height: 1.1em;
-text-align: center;
-}
+.dial-visual { display: inline-flex; align-items: baseline; justify-content: center; }
+.dial-static { display: inline-block; line-height: 1.1; }
+.dial-col { display: inline-block; height: 1.1em; line-height: 1.1em; overflow: hidden; vertical-align: bottom; }
+.dial-strip { display: flex; flex-direction: column; will-change: transform; transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+.dial-strip.is-instant { transition: none; }
+.dial-cell { height: 1.1em; line-height: 1.1em; text-align: center; }
 
 .hero-balance__sub { margin-top: 0.35rem; font-size: 0.7rem; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-/* Center-Locked Swipe Container (clips sliding curve cleanly) */
+/* Center-Locked Swipe Containers */
 .balance-chart-container {
 position: relative;
 width: 100%;
@@ -661,8 +674,71 @@ border-radius: var(--radius-md);
 .balance-chart-container:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(255, 153, 51, 0.5); }
 
 .chart-svg { width: 100%; height: 100%; display: block; }
-#inOutChartSvg { overflow: visible; }
+#inOutChartSvg { overflow: hidden; }
 #balanceChartSvg { overflow: hidden; }
+
+/* Multi-Line All-Accounts Inspection Pill & Legend */
+.chart-inspect-wrap {
+display: flex;
+justify-content: center;
+margin-top: 0.5rem;
+min-height: 28px;
+}
+.chart-inspect-pill {
+display: inline-flex;
+align-items: center;
+flex-wrap: wrap;
+justify-content: center;
+gap: 0.42rem;
+max-width: 100%;
+padding: 0.3rem 0.65rem;
+border-radius: var(--radius-full);
+background-color: var(--bg-elevated);
+border: 1px solid var(--border-subtle);
+font-size: 0.72rem;
+color: var(--text-primary);
+font-variant-numeric: tabular-nums;
+}
+.chart-inspect-pill__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.chart-inspect-pill__clear {
+border: 0;
+background: transparent;
+padding: 0 0 0 0.25rem;
+color: var(--text-muted);
+font-size: 0.95rem;
+line-height: 1;
+cursor: pointer;
+}
+.chart-inspect-pill__clear:hover { color: var(--text-strong); }
+
+.chart-legend {
+display: flex;
+align-items: center;
+gap: 0.4rem;
+margin-top: 0.6rem;
+overflow-x: auto;
+padding-bottom: 0.15rem;
+}
+.chart-legend-chip {
+flex-shrink: 0;
+display: inline-flex;
+align-items: center;
+gap: 0.38rem;
+padding: 0.28rem 0.58rem;
+border-radius: var(--radius-full);
+border: 1px solid var(--border-hairline);
+background-color: rgba(11, 14, 20, 0.7);
+color: var(--text-secondary);
+font-size: 0.7rem;
+font-weight: 500;
+cursor: pointer;
+transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+.chart-legend-chip:hover { border-color: var(--border-strong); color: var(--text-strong); }
+.chart-legend-chip.is-active { background-color: var(--bg-elevated); color: var(--text-strong); }
+.chart-legend-chip.is-dimmed { opacity: 0.45; }
+.chart-legend-chip__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.chart-acc-line { transition: opacity 0.18s ease, stroke-width 0.18s ease; }
 
 .inout-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
 .inout-legend { display: flex; align-items: center; gap: 0.75rem; font-size: 0.7rem; color: var(--text-muted); flex-shrink: 0; }
@@ -670,7 +746,18 @@ border-radius: var(--radius-md);
 .legend-swatch { width: 8px; height: 8px; border-radius: 2px; }
 .legend-swatch--in { background-color: var(--emerald-500); }
 .legend-swatch--out { background-color: var(--rose-500); }
-.inout-chart-container { position: relative; width: 100%; flex: 1; min-height: 224px; }
+.inout-chart-container {
+position: relative;
+width: 100%;
+flex: 1;
+min-height: 232px;
+overflow: hidden;
+touch-action: pan-y;
+cursor: grab;
+border-radius: var(--radius-md);
+}
+.inout-chart-container.is-dragging { cursor: grabbing; }
+.inout-chart-container:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(255, 153, 51, 0.5); }
 
 /* ----------------------------------------------------------------------------
 10. PERIOD CASHFLOW KPI STRIP
@@ -746,7 +833,7 @@ border-radius: var(--radius-md);
 .ledger-empty { padding: 3rem 1rem; text-align: center; font-size: 0.78rem; color: var(--text-muted); }
 
 /* ----------------------------------------------------------------------------
-12. MODALS, FORMS & ACCOUNT MANAGER
+12. MODALS, FORMS, BANK PICKERS & ACCOUNT MANAGER
 ---------------------------------------------------------------------------- */
 .modal-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); display: flex; align-items: center; justify-content: center; padding: 1rem; background-color: rgba(0, 0, 0, 0.76); }
 .modal-backdrop--viewer { z-index: var(--z-viewer); background-color: rgba(0, 0, 0, 0.82); }
@@ -754,7 +841,7 @@ border-radius: var(--radius-md);
 .modal-dialog { width: 100%; max-width: 32rem; max-height: 92vh; overflow-y: auto; padding: 1.25rem; }
 .modal-dialog--sm { max-width: 24rem; }
 .modal-dialog--md { max-width: 28rem; }
-.modal-dialog--lg { max-width: 36rem; }
+.modal-dialog--lg { max-width: 38rem; }
 .modal-dialog--flex { display: flex; flex-direction: column; max-height: 90vh; overflow: hidden; }
 .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
 .modal-head__group { display: flex; align-items: center; gap: 0.65rem; }
@@ -797,12 +884,89 @@ border-radius: var(--radius-md);
 
 .acc-manager-list { display: flex; flex-direction: column; gap: 0.5rem; }
 .acc-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding: 0.75rem; border-radius: var(--radius-md); background-color: var(--bg-canvas); border: 1px solid var(--border-hairline); }
+.acc-item__left { display: flex; align-items: center; gap: 0.65rem; min-width: 0; flex: 1 1 180px; }
 .acc-item__title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
 .acc-item__name { font-size: 0.84rem; font-weight: 600; color: var(--text-strong); }
 .acc-item__mask { font-size: 0.65rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0.1rem 0.4rem; border-radius: 5px; background-color: var(--bg-surface); border: 1px solid var(--border-hairline); color: var(--text-secondary); }
 .acc-item__sub { font-size: 0.7rem; color: var(--text-muted); margin-top: 0.2rem; font-variant-numeric: tabular-nums; }
 .acc-item__sub strong { color: var(--saffron-400); }
 .acc-item__actions { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+.acc-dot-inline { display: inline-block; width: 7px; height: 7px; border-radius: 50%; vertical-align: middle; margin: 0 3px 1px 0; }
+
+/* Bank Logo & Color Pickers */
+.logo-picker-grid {
+display: grid;
+grid-template-columns: repeat(4, minmax(0, 1fr));
+gap: 0.4rem;
+}
+.logo-pick-btn {
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+gap: 0.28rem;
+padding: 0.45rem 0.25rem;
+border-radius: 10px;
+background-color: var(--bg-surface);
+border: 1px solid var(--border-hairline);
+color: var(--text-secondary);
+font-size: 0.65rem;
+font-weight: 600;
+cursor: pointer;
+transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.logo-pick-btn:hover { border-color: var(--border-strong); color: var(--text-strong); }
+.logo-pick-btn.is-active {
+background-color: var(--bg-elevated);
+border-color: var(--saffron-500);
+color: var(--text-strong);
+box-shadow: 0 0 0 1px rgba(255, 153, 51, 0.35);
+}
+.color-picker-row {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+justify-content: space-between;
+gap: 0.5rem;
+padding-top: 0.2rem;
+}
+.color-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.color-swatch-btn {
+width: 24px;
+height: 24px;
+border-radius: 50%;
+border: 2px solid transparent;
+padding: 0;
+cursor: pointer;
+transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.color-swatch-btn:hover { transform: scale(1.1); }
+.color-swatch-btn.is-active {
+border-color: #FFFFFF;
+box-shadow: 0 0 0 2px rgba(255, 153, 51, 0.6);
+transform: scale(1.1);
+}
+.color-custom-wrap {
+display: inline-flex;
+align-items: center;
+gap: 0.35rem;
+padding: 0.22rem 0.5rem 0.22rem 0.28rem;
+border-radius: var(--radius-full);
+background-color: var(--bg-surface);
+border: 1px solid var(--border-hairline);
+font-size: 0.68rem;
+font-weight: 500;
+color: var(--text-secondary);
+cursor: pointer;
+}
+.color-custom-wrap input[type="color"] {
+width: 20px;
+height: 20px;
+border: 0;
+padding: 0;
+background: transparent;
+cursor: pointer;
+}
 
 .bank-lock-box { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.65rem 0.75rem; border-radius: var(--radius-md); background-color: var(--bg-surface); border: 1px solid var(--border-hairline); }
 .bank-lock-box__info { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
@@ -863,6 +1027,7 @@ border-radius: var(--radius-md);
 .form-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tx-cat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.logo-picker-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 
 @media (min-width: 768px) {
