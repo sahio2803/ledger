@@ -5,6 +5,8 @@
    - Credit cards store only last 4 digits (cardLast4) + creditLimit
    - Local bank logos (./assets/banks/*.svg) with CSP-safe inline fallbacks
    - Multi-line All Accounts chart + Spotlight swipeable In/Out bar chart
+   - Rolling hero odometer dial, grouped Today/Yesterday ledger, Donut tail
+     grouping, and scroll fade masks
    ============================================================================ */
 
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -1353,6 +1355,7 @@ function renderKPIs(d) {
       recLabel.textContent = `Opening ${fmtINR(d.openingBalance)} ${d.totalAllTimeNet >= 0 ? '+' : '-'} Net ${fmtINR(Math.abs(d.totalAllTimeNet))}`;
     }
   }
+
   const kpiEyebrow = document.getElementById('kpiSectionEyebrow');
   if (kpiEyebrow) kpiEyebrow.textContent = `${d.rangeName} Cashflow`;
   document.getElementById('kpiIncomeLabel').textContent = 'Income';
@@ -2058,6 +2061,89 @@ function applyInOutSlideFrame(tx, forceReadout = false) {
   const pillW = Math.max(54, b.shortLabel.length * 8 + 22);
   const fadeInner = pillW / 2 + 4;
   const fadeOuter = pillW / 2 + 22;
+
+  const svg = document.getElementById('inOutChartSvg');
+
+  // Smooth spotlight focus: centered month glows at 1.0 while surrounding months fade softly to 0.26
+  svg?.querySelectorAll('g[data-io-group]').forEach(g => {
+    const gIdx = Number(g.dataset.ioGroup);
+    const distIdx = Math.abs(gIdx - clampedFloat);
+    const spotlightOp = Math.max(0.26, 1 - Math.min(1.2, distIdx) * 0.62);
+    g.style.opacity = spotlightOp.toFixed(2);
+  });
+
+  // Hide axis labels cleanly as they glide behind the fixed center Saffron pill
+  svg?.querySelectorAll('text[data-io-axis-idx], text[data-io-future-lbl]').forEach(el => {
+    const screenX = Number(el.getAttribute('x')) + tx;
+    const dist = Math.abs(screenX - m.centerX);
+    let op = 1;
+    if (dist <= fadeInner) op = 0;
+    else if (dist < fadeOuter) op = (dist - fadeInner) / (fadeOuter - fadeInner);
+    el.style.opacity = op.toFixed(2);
+  });
+
+  if (state.inOutLastScrubIdx !== idx || forceReadout) {
+    state.inOutLastScrubIdx = idx;
+    const lb = b.shortLabel;
+    const w = Math.max(54, lb.length * 8 + 22);
+    const ag = document.getElementById('ioActivePillGroup');
+    const ar = document.getElementById('ioActivePillRect');
+    const at = document.getElementById('ioActivePillText');
+    if (ag && ar && at) {
+      ag.setAttribute('transform', `translate(${m.centerX}, ${m.axisY})`);
+      ar.setAttribute('x', (-w / 2).toFixed(1));
+      ar.setAttribute('width', w.toFixed(1));
+      at.textContent = lb;
+    }
+
+    const net = b.income - b.spend;
+    const netSign = net > 0 ? '+' : '';
+    const netCls = net > 0 ? 'text-income' : net < 0 ? 'text-expense' : 'text-muted';
+    const readout = document.getElementById('inOutHoverReadout');
+    if (readout) {
+      readout.innerHTML = `<strong>${escapeHtml(b.label)}:</strong> <span class="text-income">In ${fmtINR(b.income)}</span> &bull; <span class="text-expense">Out ${fmtINR(b.spend)}</span> <span class="${netCls}">(${netSign}${fmtINR(net, true)})</span>`;
+    }
+
+    c.setAttribute('aria-valuenow', String(idx));
+    c.setAttribute('aria-valuetext', `${b.label}: In ${fmtINR(b.income)}, Out ${fmtINR(b.spend)}`);
+  }
+}
+
+function animateInOutToIndex(targetIdx, duration = 240) {
+  const c = document.getElementById('inOutChartContainer');
+  const m = c?._ioMeta;
+  if (!m || !m.buckets.length) return;
+
+  const clampedIdx = Math.max(0, Math.min(m.buckets.length - 1, targetIdx));
+  state.inOutPinnedIdx = clampedIdx;
+
+  const startTx = m.currentTx;
+  const endTx = m.centerX - clampedIdx * m.spacing;
+
+  if (state.inOutSnapAnimId) {
+    cancelAnimationFrame(state.inOutSnapAnimId);
+    state.inOutSnapAnimId = null;
+  }
+
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion || Math.abs(endTx - startTx) < 0.5) {
+    applyInOutSlideFrame(endTx, true);
+    return;
+  }
+
+  const startTime = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, (now - startTime) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    applyInOutSlideFrame(startTx + (endTx - startTx) * eased, t === 1);
+    if (t < 1) {
+      state.inOutSnapAnimId = requestAnimationFrame(step);
+    } else {
+      state.inOutSnapAnimId = null;
+    }
+  };
+  state.inOutSnapAnimId = requestAnimationFrame(step);
+}
 
 /* ---------- CATEGORY SPENDS DONUT (Auto-groups minor tail slices >7 cats) ---------- */
 function renderCategoryDonut(data) {
@@ -3301,6 +3387,15 @@ function wireEvents() {
   const legendStripEl = document.getElementById('chartAccountLegend');
   accStripEl?.addEventListener('scroll', () => updateHorizontalScrollHint(accStripEl), { passive: true });
   legendStripEl?.addEventListener('scroll', () => updateHorizontalScrollHint(legendStripEl), { passive: true });
+
+  // Smart SMS Import Drawer
+  const toggleSms = (forceOpen) => {
+    const d = document.getElementById('smsImportDrawer');
+    if (!d) return;
+    const o = typeof forceOpen === 'boolean' ? forceOpen : !d.classList.contains('open');
+    d.classList.toggle('open', o);
+    d.setAttribute('aria-hidden', String(!o));
+    document.getElementById('toggleSmsImportBtn')?.setAttribute('aria-expanded', String(o));
     if (o) syncMasterScopeControls();
   };
   document.getElementById('toggleSmsImportBtn').addEventListener('click', () => toggleSms());
