@@ -767,6 +767,14 @@ async function commitChunkedOps(ops) {
   }
 }
 
+async function commitChunkedOps(ops) {
+  for (let i = 0; i < ops.length; i += 450) {
+    const batch = writeBatch(state.db);
+    ops.slice(i, i + 450).forEach(fn => fn(batch));
+    await batch.commit();
+  }
+}
+
 function buildSafeAccountPayload(acc, existing, maskedAccountNumber, hasSecrets) {
   const payload = {
     name: acc.name,
@@ -1267,6 +1275,18 @@ function renderAccountsStrip() {
         <div class="acc-chip__bal-row">
           <span class="acc-chip__bal">${fmtINR(st.current)}</span>
           ${maskText ? `<span class="acc-chip__mask">${escapeHtml(maskText)}</span>` : ''}
+        </div>
+      `;
+    }
+
+    html += `
+      <button type="button" data-acc-chip="${escapeHtml(acc.id)}" class="acc-chip ${active ? 'is-active' : ''}" style="${borderStyle}">
+        <div class="acc-chip__head">
+          <div class="acc-chip__title-wrap">
+            ${badgeHtml}
+            <span class="acc-chip__name">${escapeHtml(acc.name)}</span>
+          </div>
+          <span class="acc-chip__type">${escapeHtml(isCreditCard(acc) ? 'Card' : (acc.type || 'Bank'))}</span>
         </div>
       `;
     }
@@ -1926,14 +1946,14 @@ function renderInOutBarChart(data) {
 
   const W = Math.max(280, Math.round(container.clientWidth || 420));
   const H = Math.max(224, Math.round(container.clientHeight || 244));
-  const pad = { top: 20, bottom: 50, left: 48, right: 8 };
+  const pad = { top: 20, bottom: 50, left: 48 };
   const plotH = H - pad.top - pad.bottom;
-  const baseY = pad.top + plotH;
-  const centerX = pad.left + (W - pad.left - pad.right) / 2;
-  const spacing = Math.max(72, Math.min(106, (W - pad.left) / 3.9));
+  const centerX = W / 2;
+  const spacing = Math.max(70, Math.min(104, W / 4.2));
   const axisY = H - 17;
-  const bw = Math.max(12, Math.min(20, spacing * 0.25));
-  const gap = 5;
+  const capW = W < 400 ? 44 : 52;
+  const bw = Math.max(10, Math.min(18, spacing * 0.24));
+  const gap = 4;
 
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
@@ -2084,26 +2104,21 @@ function applyInOutSlideFrame(tx, forceReadout = false) {
 
   if (state.inOutLastScrubIdx !== idx || forceReadout) {
     state.inOutLastScrubIdx = idx;
-    const lb = b.shortLabel;
-    const w = Math.max(54, lb.length * 8 + 22);
     const ag = document.getElementById('ioActivePillGroup');
     const ar = document.getElementById('ioActivePillRect');
     const at = document.getElementById('ioActivePillText');
     if (ag && ar && at) {
       ag.setAttribute('transform', `translate(${m.centerX}, ${m.axisY})`);
-      ar.setAttribute('x', (-w / 2).toFixed(1));
-      ar.setAttribute('width', w.toFixed(1));
-      at.textContent = lb;
+      ar.setAttribute('x', (-pillW / 2).toFixed(1));
+      ar.setAttribute('width', pillW.toFixed(1));
+      at.textContent = b.shortLabel;
     }
 
     const net = b.income - b.spend;
-    const netSign = net > 0 ? '+' : '';
-    const netCls = net > 0 ? 'text-income' : net < 0 ? 'text-expense' : 'text-muted';
-    const readout = document.getElementById('inOutHoverReadout');
-    if (readout) {
-      readout.innerHTML = `<strong>${escapeHtml(b.label)}:</strong> <span class="text-income">In ${fmtINR(b.income)}</span> &bull; <span class="text-expense">Out ${fmtINR(b.spend)}</span> <span class="${netCls}">(${netSign}${fmtINR(net, true)})</span>`;
+    const ro = document.getElementById('inOutHoverReadout');
+    if (ro) {
+      ro.innerHTML = `<strong>${escapeHtml(b.label)}:</strong> <span class="text-income">In ${fmtINR(b.income)}</span> &bull; <span class="text-expense">Out ${fmtINR(b.spend)}</span> <span class="${net >= 0 ? 'text-income' : 'text-expense'}">(${net >= 0 ? '+' : ''}${fmtINR(net, true)})</span>`;
     }
-
     c.setAttribute('aria-valuenow', String(idx));
     c.setAttribute('aria-valuetext', `${b.label}: In ${fmtINR(b.income)}, Out ${fmtINR(b.spend)}`);
   }
@@ -2479,7 +2494,11 @@ async function openUnlockedBankDetailsModal(accId) {
     }
     if (state.viewingBankAccId !== acc.id) return;
 
-    transientViewerSecrets = secrets;
+  body.querySelectorAll('[data-copy-idx]').forEach(b => {
+    b.addEventListener('click', () => {
+      const r = rows[Number(b.dataset.copyIdx)];
+      if (r?.value) copyTextToClipboard(r.value, r.label);
+    });
 
     const rows = [
       ...(isCreditCard(acc) && acc.cardLast4 ? [{ label: 'Card Ending', value: `•••• ${acc.cardLast4}`, mono: true }] : []),
@@ -3714,6 +3733,11 @@ function wireEvents() {
         };
         return performSave(legacySecrets, true);
       });
+      return;
+    }
+
+    if (writingNewOrChangedSecret && !isClientReauthFresh()) {
+      requestPasswordConfirmation('Confirm your password to save bank details to the secure vault.', () => performSave());
       return;
     }
 
