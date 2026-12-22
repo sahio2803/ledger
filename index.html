@@ -571,9 +571,13 @@
                 <h2 class="card-title">Credit Cards</h2>
                 <span id="cardChartTopMeta" class="pill pill--range">Separate from bank cash</span>
               </div>
-              <p class="card-subtitle">Outstanding dues &amp; utilization across your cards</p>
+              <p id="cardChartSubText" class="card-subtitle">Tap a card chip to inspect CIBIL limit thresholds</p>
             </div>
             <div id="cardChartControls" class="card-chart-controls is-hidden" hidden>
+              <div id="cardScaleToggle" class="segmented is-hidden" hidden role="group" aria-label="Credit card chart scale">
+                <button type="button" data-cc-scale="fit" class="segmented__btn cc-scale-btn">Fit</button>
+                <button type="button" data-cc-scale="limit" class="segmented__btn cc-scale-btn is-active">Limit</button>
+              </div>
               <select id="cardChartScopeSelect" aria-label="Credit card scope" class="lc-input lc-input--compact card-scope-select">
                 <option value="all">All cards</option>
               </select>
@@ -931,13 +935,23 @@
             </div>
             <div>
               <label for="accCreditLimit" class="form-label form-label--sm">Max Limit (₹)</label>
-              <input id="accCreditLimit" type="number" step="0.01" min="0" placeholder="100000" class="lc-input lc-input--compact tabular-nums" />
+              <!-- Editable when adding a card, or after password unlock when editing -->
+              <div id="accCreditLimitWrap">
+                <input id="accCreditLimit" type="number" step="0.01" min="0" placeholder="100000" class="lc-input lc-input--compact tabular-nums" />
+                <p id="accLimitAddHint" class="form-hint cc-limit-note">Password required to edit later</p>
+              </div>
+              <!-- Password-locked state when editing an existing card -->
+              <div id="accLimitLockedBox" class="cc-limit-lock-box is-hidden" hidden>
+                <span id="accLimitLockedVal" class="cc-limit-lock-box__val tabular-nums">₹0</span>
+                <button type="button" id="unlockCardLimitBtn" class="btn btn--saffron-soft btn--sm cc-limit-lock-box__btn">Unlock Limit</button>
+              </div>
             </div>
             <div>
               <label for="accCardUsed" class="form-label form-label--sm">Used Limit (₹)</label>
               <input id="accCardUsed" type="number" step="0.01" min="0" placeholder="0" class="lc-input lc-input--compact tabular-nums" />
             </div>
           </div>
+          <p id="accLimitUnlockHint" class="form-hint is-hidden" hidden></p>
           <p id="accCreditFormulaHint" class="form-hint tabular-nums">Available ₹0 • Stored Debt ₹0</p>
           <p id="ccOverpaidHint" class="hint-box is-hidden" hidden></p>
           <p class="form-hint">Only the last 4 digits are saved &mdash; never enter full card number, expiry, or CVV.</p>
